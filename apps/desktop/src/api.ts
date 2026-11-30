@@ -170,13 +170,14 @@ export async function setContextMenuEnabled(
   return invoke<ContextMenuStatus>("context_menu_set_enabled", { enabled, locale });
 }
 
-export async function pickArchiveFile(): Promise<string | null> {
+export async function pickArchiveFile(title: string): Promise<string | null> {
   const selected = await open({
     multiple: false,
     directory: false,
+    title,
     filters: [
       {
-        name: "Archives",
+        name: ARCHIVE_EXTENSIONS.map(ext => "." + ext).join(", "),
         extensions: ARCHIVE_EXTENSIONS,
       },
     ],
@@ -225,8 +226,8 @@ export async function pickSaveArchivePath(
     title,
     filters:
       format === "seven_z"
-        ? [{ name: "7z Archive", extensions: ["7z"] }]
-        : [{ name: "ZIP Archive", extensions: ["zip"] }],
+        ? [{ name: "7z", extensions: ["7z"] }]
+        : [{ name: "ZIP", extensions: ["zip"] }],
   });
   return typeof selected === "string" ? selected : null;
 }

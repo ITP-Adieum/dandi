@@ -191,7 +191,7 @@ export interface UnpackRequestOptions {
 }
 
 export type ThemePreference = "system" | "light" | "dark";
-export type Locale = "ko" | "en" | "ja";
+export type Locale = "ko" | "en" | "ja" | "zh-Hans" | "zh-Hant" | "es" | "fr" | "de" | "pt-BR" | "ru" | "it" | "vi" | "th" | "id" | "tr";
 
 /** Saved language choice; "system" follows the OS language on every launch. */
 export type LocalePreference = "system" | Locale;

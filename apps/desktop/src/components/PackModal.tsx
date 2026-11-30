@@ -382,7 +382,7 @@ export function PackModal({
                 onClick={() => setShowPassword((v) => !v)}
                 className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 hover:bg-[var(--bg-hover)]"
                 style={{ color: "var(--text-muted)" }}
-                aria-label="Toggle password visibility"
+                aria-label={t.togglePassword}
               >
                 {showPassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
               </button>

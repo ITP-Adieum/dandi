@@ -53,18 +53,11 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-# Names written by install-quick-actions.sh in every supported language. Workflows from
-# older installs carry no DandiQuickAction key, so they are matched by name only.
+# Only the original English workflows predate the DandiQuickAction marker.
 KNOWN_NAMES=(
   "Compress with Dandi"
   "Extract with Dandi"
   "Open with Dandi"
-  "단디로 압축"
-  "단디로 압축 풀기"
-  "단디로 열기"
-  "Dandiで圧縮"
-  "Dandiで展開"
-  "Dandiで開く"
 )
 
 is_dandi_workflow() {
@@ -82,6 +75,8 @@ done
 for wf in "${SERVICES_DIR}"/*.workflow; do
   if is_dandi_workflow "$wf"; then
     targets+=("$wf")
+    name="${wf##*/}"
+    KNOWN_NAMES+=("${name%.workflow}")
   fi
 done
 shopt -u nullglob

@@ -120,14 +120,14 @@ Windows の注意点:
 ```bash
 # macOS — Dandi.app、展開した dandi-v*-macos-arm64.tar.gz、または git チェックアウトから
 /Applications/Dandi.app/Contents/Resources/packaging/macos/install-quick-actions.sh
-# オプション: --lang en|ko|ja --dandi-bin /path/to/dandi --dry-run
+# オプション: --lang en|ko|ja|zh-Hans|zh-Hant|es|fr|de|pt-BR|ru|it|vi|th|id|tr --dandi-bin /path/to/dandi --dry-run
 /Applications/Dandi.app/Contents/Resources/packaging/macos/uninstall-quick-actions.sh
 ```
 
 ```powershell
 # Windows — .msi の場合は $env:ProgramFiles\Dandi、CLI アーカイブ・チェックアウトでは .\packaging\windows を使用
 powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Dandi\packaging\windows\install-context-menu.ps1"
-# オプション: -Language en|ko|ja -DandiBin C:\path\to\dandi.exe -DesktopBin C:\path\to\dandi-desktop.exe -DryRun
+# オプション: -Language en|ko|ja|zh-Hans|zh-Hant|es|fr|de|pt-BR|ru|it|vi|th|id|tr -DandiBin C:\path\to\dandi.exe -DesktopBin C:\path\to\dandi-desktop.exe -DryRun
 powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Dandi\packaging\windows\uninstall-context-menu.ps1"
 ```
 

@@ -171,7 +171,7 @@ export function ArchiveExplorer({
               type="button"
               onClick={() => toggleExpand(node.path)}
               className="flex h-4 w-4 shrink-0 items-center justify-center rounded hover:bg-[var(--bg-hover)]"
-              aria-label="Toggle folder"
+              aria-label={t.toggleFolder}
             >
               {isExpanded ? (
                 <ChevronDown className="h-3 w-3" />
@@ -407,7 +407,7 @@ export function ArchiveExplorer({
                     onClick={() => onSearchChange("")}
                     className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 hover:bg-[var(--bg-hover)]"
                     style={{ color: "var(--text-muted)" }}
-                    aria-label="Clear filter"
+                    aria-label={t.clearFilter}
                   >
                     <X className="h-3 w-3" />
                   </button>

@@ -120,14 +120,14 @@ For the standalone CLI archives, or to re-register by hand:
 ```bash
 # macOS — from Dandi.app, an extracted dandi-v*-macos-arm64.tar.gz, or a git checkout
 /Applications/Dandi.app/Contents/Resources/packaging/macos/install-quick-actions.sh
-# Optional flags: --lang en|ko|ja --dandi-bin /path/to/dandi --dry-run
+# Optional flags: --lang en|ko|ja|zh-Hans|zh-Hant|es|fr|de|pt-BR|ru|it|vi|th|id|tr --dandi-bin /path/to/dandi --dry-run
 /Applications/Dandi.app/Contents/Resources/packaging/macos/uninstall-quick-actions.sh
 ```
 
 ```powershell
 # Windows — use $env:ProgramFiles\Dandi for .msi installs, or .\packaging\windows in a CLI archive / checkout
 powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Dandi\packaging\windows\install-context-menu.ps1"
-# Optional flags: -Language en|ko|ja -DandiBin C:\path\to\dandi.exe -DesktopBin C:\path\to\dandi-desktop.exe -DryRun
+# Optional flags: -Language en|ko|ja|zh-Hans|zh-Hant|es|fr|de|pt-BR|ru|it|vi|th|id|tr -DandiBin C:\path\to\dandi.exe -DesktopBin C:\path\to\dandi-desktop.exe -DryRun
 powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Dandi\packaging\windows\uninstall-context-menu.ps1"
 ```
 

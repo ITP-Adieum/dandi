@@ -1,6 +1,23 @@
+/// <reference types="vite/client" />
+import menuCatalog from "../../../packaging/menu-labels.tsv?raw";
+import zhHans from "./locales/zh-Hans";
+import zhHant from "./locales/zh-Hant";
+import es from "./locales/es";
+import fr from "./locales/fr";
+import de from "./locales/de";
+import ptBR from "./locales/pt-BR";
+import ru from "./locales/ru";
+import it from "./locales/it";
+import vi from "./locales/vi";
+import th from "./locales/th";
+import id from "./locales/id";
+import tr from "./locales/tr";
 import type { Locale, LocalePreference, ProgressPhase, ErrorKind, UnpackWarning } from "./types";
 
 export interface Dictionary {
+  togglePassword: string;
+  toggleFolder: string;
+  clearFilter: string;
   appName: string;
   appTagline: string;
   openArchive: string;
@@ -108,8 +125,8 @@ export interface Dictionary {
   language: string;
   languageSystem: string;
   contextMenuTitle: string;
-  contextMenuHintWindows: string;
-  contextMenuHintMac: string;
+  contextMenuHintWindows: (actions: string) => string;
+  contextMenuHintMac: (actions: string) => string;
   contextMenuOn: string;
   contextMenuOff: string;
   contextMenuFailed: (detail: string) => string;
@@ -119,7 +136,22 @@ export interface Dictionary {
 }
 
 export const DICTIONARIES: Record<Locale, Dictionary> = {
+  "zh-Hans": zhHans,
+  "zh-Hant": zhHant,
+  "es": es,
+  "fr": fr,
+  "de": de,
+  "pt-BR": ptBR,
+  "ru": ru,
+  "it": it,
+  "vi": vi,
+  "th": th,
+  "id": id,
+  "tr": tr,
   en: {
+    togglePassword: "Show or hide password",
+    toggleFolder: "Expand or collapse folder",
+    clearFilter: "Clear filter",
     appName: "Dandi",
     appTagline: "Cross-OS archiver that never breaks filenames",
     openArchive: "Open Archive",
@@ -235,10 +267,8 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
     language: "Language",
     languageSystem: "System (default: English)",
     contextMenuTitle: "Right-click menu",
-    contextMenuHintWindows:
-      "Adds “Compress with Dandi”, “Extract with Dandi” and “Open with Dandi” to File Explorer. On Windows 11 they are under “Show more options”.",
-    contextMenuHintMac:
-      "Adds “Compress with Dandi”, “Extract with Dandi” and “Open with Dandi” to Finder’s right-click menu under Quick Actions.",
+    contextMenuHintWindows: (actions) => `In File Explorer (under “Show more options” on Windows 11): ${actions}`,
+    contextMenuHintMac: (actions) => `In Finder’s Quick Actions: ${actions}`,
     contextMenuOn: "On",
     contextMenuOff: "Off",
     contextMenuFailed: (detail) => `Could not change the right-click menu: ${detail}`,
@@ -273,6 +303,9 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
     },
   },
   ko: {
+    togglePassword: "비밀번호 표시 전환",
+    toggleFolder: "폴더 펼치기 또는 접기",
+    clearFilter: "필터 지우기",
     appName: "단디",
     appTagline: "파일명이 절대 깨지지 않는 macOS · Windows 압축 도구",
     openArchive: "압축 열기",
@@ -388,10 +421,8 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
     language: "언어",
     languageSystem: "시스템 언어 (기본: 영어)",
     contextMenuTitle: "우클릭 메뉴",
-    contextMenuHintWindows:
-      "파일 탐색기에 「단디로 압축」·「단디로 압축 풀기」·「단디로 열기」를 추가합니다. Windows 11에서는 「더 많은 옵션 표시」 안에 있습니다.",
-    contextMenuHintMac:
-      "Finder 우클릭 메뉴의 「빠른 동작」에 「단디로 압축」·「단디로 압축 풀기」·「단디로 열기」를 추가합니다.",
+    contextMenuHintWindows: (actions) => `파일 탐색기 메뉴(Windows 11에서는 ‘더 많은 옵션 표시’): ${actions}`,
+    contextMenuHintMac: (actions) => `Finder 빠른 동작: ${actions}`,
     contextMenuOn: "켜짐",
     contextMenuOff: "꺼짐",
     contextMenuFailed: (detail) => `우클릭 메뉴를 바꾸지 못했습니다: ${detail}`,
@@ -426,6 +457,9 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
     },
   },
   ja: {
+    togglePassword: "パスワードの表示切り替え",
+    toggleFolder: "フォルダの展開・折りたたみ",
+    clearFilter: "フィルターをクリア",
     appName: "Dandi",
     appTagline: "文字化けしない macOS・Windows 対応アーカイバ",
     openArchive: "書庫を開く",
@@ -541,10 +575,8 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
     language: "言語",
     languageSystem: "システム言語（既定: 英語）",
     contextMenuTitle: "右クリックメニュー",
-    contextMenuHintWindows:
-      "エクスプローラーに「Dandiで圧縮」「Dandiで展開」「Dandiで開く」を追加します。Windows 11 では「その他のオプションを確認」の中に表示されます。",
-    contextMenuHintMac:
-      "Finder の右クリックメニュー「クイックアクション」に「Dandiで圧縮」「Dandiで展開」「Dandiで開く」を追加します。",
+    contextMenuHintWindows: (actions) => `エクスプローラーのメニュー（Windows 11 では「その他のオプションを確認」）: ${actions}`,
+    contextMenuHintMac: (actions) => `Finder のクイックアクション: ${actions}`,
     contextMenuOn: "オン",
     contextMenuOff: "オフ",
     contextMenuFailed: (detail) => `右クリックメニューを変更できませんでした: ${detail}`,
@@ -582,6 +614,18 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
 
 /** Language names shown in their own language, whatever the current UI language is. */
 export const LOCALE_NAMES: Record<Locale, string> = {
+  "zh-Hans": "简体中文",
+  "zh-Hant": "繁體中文",
+  "es": "Español",
+  "fr": "Français",
+  "de": "Deutsch",
+  "pt-BR": "Português (Brasil)",
+  "ru": "Русский",
+  "it": "Italiano",
+  "vi": "Tiếng Việt",
+  "th": "ไทย",
+  "id": "Bahasa Indonesia",
+  "tr": "Türkçe",
   en: "English",
   ko: "한국어",
   ja: "日本語",
@@ -599,8 +643,31 @@ export function resolveLocale(pref: LocalePreference, systemLang?: string): Loca
 }
 
 export function detectSystemLocale(lang?: string): Locale {
-  const raw = (lang ?? (typeof navigator !== "undefined" ? navigator.language : "en")).toLowerCase();
-  if (raw.startsWith("ko")) return "ko";
-  if (raw.startsWith("ja")) return "ja";
-  return "en";
+  try {
+    const tag = new Intl.Locale(lang ?? (typeof navigator === "undefined" ? "en" : navigator.language));
+    if (tag.language === "zh") return tag.maximize().script === "Hant" ? "zh-Hant" : "zh-Hans";
+    if (tag.language === "pt") return "pt-BR";
+    return SUPPORTED_LOCALES.find(locale => locale === tag.language) ?? "en";
+  } catch {
+    return "en";
+  }
+}
+
+export const menuRows = menuCatalog.trimEnd().split(/\r?\n/).slice(1).map(row => row.split("\t"));
+
+export function menuActions(locale: Locale): string {
+  const english = menuRows.find(([code]) => code === "en")!;
+  const row = menuRows.find(([code]) => code === locale);
+  return english.slice(1).map((fallback, i) => row?.[i + 1] || fallback).join(" · ");
+}
+
+export function withEnglishFallback(dictionary: Partial<Dictionary>): Dictionary {
+  const english = DICTIONARIES.en;
+  return {
+    ...english,
+    ...dictionary,
+    errors: { ...english.errors, ...dictionary.errors },
+    phases: { ...english.phases, ...dictionary.phases },
+    warningKinds: { ...english.warningKinds, ...dictionary.warningKinds },
+  };
 }

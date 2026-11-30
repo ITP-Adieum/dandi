@@ -8,6 +8,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   clearScreen: false,
   server: {
+    fs: { allow: [".", "../../packaging"] },
     port: 1420,
     strictPort: true,
     host: host || false,

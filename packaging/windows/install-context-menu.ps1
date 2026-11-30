@@ -9,14 +9,14 @@
       - Archive extensions (.zip, .7z, .rar, .z01, .001, .tar, .tgz, .gz, .zst, .bz2, .xz, .tzst, .tbz2, .txz):
           "Extract with Dandi" -> dandi.exe unpack --mode smart
           "Open with Dandi"    -> dandi-desktop.exe
-    Labels are localized (en / ko / ja). Re-running the script overwrites labels and
+    Labels are localized. Re-running the script overwrites labels and
     commands in place, so it is also how the desktop app switches menu language.
 .PARAMETER DandiBin
     Optional explicit path to dandi.exe.
 .PARAMETER DesktopBin
     Optional explicit path to dandi-desktop.exe.
 .PARAMETER Language
-    Menu label language: en, ko, or ja. Defaults to the Windows UI language.
+    Menu label language: BCP-47 language tag. Defaults to the Windows UI language.
 .PARAMETER RegistryRoot
     Optional HKCU registry prefix (default: HKCU:\Software\Classes).
 .PARAMETER SkipIfDisabled
@@ -29,7 +29,6 @@
 param(
     [string]$DandiBin = "",
     [string]$DesktopBin = "",
-    [ValidateSet("", "en", "ko", "ja")]
     [string]$Language = "",
     [string]$RegistryRoot = "HKCU:\Software\Classes",
     [switch]$SkipIfDisabled,
@@ -44,24 +43,27 @@ $ArchiveExtensions = @(
     ".zst", ".bz2", ".xz", ".tzst", ".tbz2", ".txz"
 )
 
-# Non-ASCII labels are \u-escaped: Windows PowerShell 5.1 reads a BOM-less .ps1 in the
-# ANSI code page, so literal Korean/Japanese text would turn into mojibake. Keep this file
-# ASCII-only (CI checks it). The ko/ja strings mean the same as the en ones.
-$MenuLabels = @{
-    en = @{ Compress = "Compress with Dandi"; Extract = "Extract with Dandi"; Open = "Open with Dandi" }
-    ko = @{ Compress = [regex]::Unescape("\uB2E8\uB514\uB85C \uC555\uCD95"); Extract = [regex]::Unescape("\uB2E8\uB514\uB85C \uC555\uCD95 \uD480\uAE30"); Open = [regex]::Unescape("\uB2E8\uB514\uB85C \uC5F4\uAE30") }
-    ja = @{ Compress = [regex]::Unescape("Dandi\u3067\u5727\u7E2E"); Extract = [regex]::Unescape("Dandi\u3067\u5C55\u958B"); Open = [regex]::Unescape("Dandi\u3067\u958B\u304F") }
+# Explicit UTF-8 also works in Windows PowerShell 5.1.
+$MenuLabels = @{}
+Import-Csv -LiteralPath (Join-Path $PSScriptRoot "..\menu-labels.tsv") -Delimiter "`t" -Encoding UTF8 | ForEach-Object {
+    $MenuLabels[$_.locale] = $_
 }
 
 function Resolve-MenuLanguage {
     param([string]$Requested)
-    if (-not [string]::IsNullOrWhiteSpace($Requested)) {
-        return $Requested
+    if (-not $Requested) { $Requested = (Get-UICulture).Name }
+    if ($MenuLabels.ContainsKey($Requested)) { return $Requested }
+    $parts = $Requested -split '[-_]'
+    switch ($parts[0]) {
+        'zh' {
+            if ($parts -contains 'Hant') { return 'zh-Hant' }
+            if ($parts -contains 'Hans') { return 'zh-Hans' }
+            if ($parts -match '^(TW|HK|MO)$') { return 'zh-Hant' }
+            return 'zh-Hans'
+        }
+        'pt' { return 'pt-BR' }
     }
-    $uiLanguage = (Get-UICulture).TwoLetterISOLanguageName
-    if ($MenuLabels.ContainsKey($uiLanguage)) {
-        return $uiLanguage
-    }
+    if ($MenuLabels.ContainsKey($parts[0])) { return $parts[0] }
     return "en"
 }
 
@@ -167,7 +169,7 @@ if ($SkipIfDisabled) {
         Write-Output "Right-click menu is turned off in Dandi settings; leaving it unregistered."
         return
     }
-    if ($state -match '^\s*on\s+(en|ko|ja)\b') {
+    if ($state -match '^\s*on\s+(\S+)\s*$') {
         $Language = $Matches[1]
     }
 }
@@ -237,7 +239,11 @@ $desktopIcon = if (Test-Path -LiteralPath $resolvedDesktop -PathType Leaf) {
 }
 
 $menuLanguage = Resolve-MenuLanguage -Requested $Language
-$labels = $MenuLabels[$menuLanguage]
+$labels = @{}
+foreach ($action in "compress", "extract", "open") {
+    $value = $MenuLabels[$menuLanguage].$action
+    $labels[$action] = if ($value) { $value } else { $MenuLabels["en"].$action }
+}
 
 $compressCommand = "`"$resolvedDandi`" pack -o `"%1.zip`" `"%1`""
 $extractCommand  = "`"$resolvedDandi`" unpack --mode smart `"%1`""

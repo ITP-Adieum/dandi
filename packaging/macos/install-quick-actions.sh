@@ -25,7 +25,7 @@ Re-running replaces any earlier Dandi Quick Actions, including other languages.
 
 Options:
   --dandi-bin <path>     Explicit path to the `dandi` CLI binary
-  --lang <en|ko|ja>      Menu label language (default: first macOS preferred language)
+  --lang <locale>        Menu label language (default: first macOS preferred language)
   --services-dir <dir>   Target Services directory (default: ~/Library/Services)
   --dry-run              Print planned actions without writing files
   -h, --help             Show this help message
@@ -125,16 +125,14 @@ resolve_menu_lang() {
     # `defaults` prints a plist array, "(" then one quoted entry per line; take the first.
     raw="$(/usr/bin/defaults read -g AppleLanguages 2>/dev/null | sed -n '2p' | tr -d ' ",' || true)"
   fi
-  case "$raw" in
-    ko*) printf 'ko\n' ;;
-    ja*) printf 'ja\n' ;;
-    *)
-      if [[ -n "$MENU_LANG" && "$MENU_LANG" != en ]]; then
-        echo "error: --lang must be en, ko, or ja (got '$MENU_LANG')" >&2
-        return 1
-      fi
-      printf 'en\n'
-      ;;
+  raw="$(printf '%s' "$raw" | tr '[:upper:]_' '[:lower:]-')"
+  case "-$raw-" in
+    -zh-*-hant-*|-zh-hant-*) echo zh-Hant ;;
+    -zh-*-hans-*|-zh-hans-*) echo zh-Hans ;;
+    -zh-tw-*|-zh-hk-*|-zh-mo-*) echo zh-Hant ;;
+    -zh-*) echo zh-Hans ;;
+    -pt-*) echo pt-BR ;;
+    *) awk -F '\t' -v lang="${raw%%-*}" 'NR > 1 && $1 == lang { found=$1 } END { print found ? found : "en" }' "$CATALOG" ;;
   esac
 }
 
@@ -178,24 +176,16 @@ ARCHIVE_UTIS=(
   "public.zstd-archive"
 )
 
+CATALOG="${SCRIPT_DIR}/../menu-labels.tsv"
 LANG_CODE="$(resolve_menu_lang)"
-case "$LANG_CODE" in
-  ko)
-    COMPRESS_NAME="단디로 압축"
-    EXTRACT_NAME="단디로 압축 풀기"
-    OPEN_NAME="단디로 열기"
-    ;;
-  ja)
-    COMPRESS_NAME="Dandiで圧縮"
-    EXTRACT_NAME="Dandiで展開"
-    OPEN_NAME="Dandiで開く"
-    ;;
-  *)
-    COMPRESS_NAME="Compress with Dandi"
-    EXTRACT_NAME="Extract with Dandi"
-    OPEN_NAME="Open with Dandi"
-    ;;
-esac
+IFS=$'\t' read -r COMPRESS_NAME EXTRACT_NAME OPEN_NAME < <(
+  awk -F '\t' -v lang="$LANG_CODE" '
+    $1 == "en" { for (i=2; i<=4; i++) fallback[i]=$i }
+    $1 == lang { for (i=2; i<=4; i++) label[i]=$i }
+    END { for (i=2; i<=4; i++) printf "%s%s", (label[i] ? label[i] : fallback[i]), (i==4 ? "\n" : "\t") }
+  ' "$CATALOG"
+)
+[[ -n "$COMPRESS_NAME" && -n "$EXTRACT_NAME" && -n "$OPEN_NAME" ]] || exit 1
 COMPRESS_WORKFLOW="${SERVICES_DIR}/${COMPRESS_NAME}.workflow"
 EXTRACT_WORKFLOW="${SERVICES_DIR}/${EXTRACT_NAME}.workflow"
 OPEN_WORKFLOW="${SERVICES_DIR}/${OPEN_NAME}.workflow"
@@ -628,6 +618,18 @@ if [[ "$DRY_RUN" -eq 1 ]]; then
   fi
   exit 0
 fi
+
+# A translated name may already belong to a user-created Quick Action.
+for workflow in "$COMPRESS_WORKFLOW" "$EXTRACT_WORKFLOW" "$OPEN_WORKFLOW"; do
+  [[ -e "$workflow" ]] || continue
+  case "${workflow##*/}" in
+    "Compress with Dandi.workflow"|"Extract with Dandi.workflow"|"Open with Dandi.workflow") continue ;;
+  esac
+  if ! grep -q '<key>DandiQuickAction</key>' "$workflow/Contents/Info.plist" 2>/dev/null; then
+    echo "Cannot install over an existing Quick Action: $workflow" >&2
+    exit 1
+  fi
+done
 
 # Drop earlier Dandi Quick Actions first so a language switch never leaves duplicates.
 UNINSTALLER="${SCRIPT_DIR}/uninstall-quick-actions.sh"

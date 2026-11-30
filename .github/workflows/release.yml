@@ -151,6 +151,7 @@ jobs:
           cp target/release/dandi cli-stage-macos/dandi
           chmod +x cli-stage-macos/dandi
           cp LICENSE cli-stage-macos/LICENSE
+          cp packaging/menu-labels.tsv cli-stage-macos/packaging/
           cp packaging/macos/install-quick-actions.sh cli-stage-macos/packaging/macos/install-quick-actions.sh
           cp packaging/macos/uninstall-quick-actions.sh cli-stage-macos/packaging/macos/uninstall-quick-actions.sh
           chmod +x \
@@ -272,6 +273,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path (Join-Path $cliStage "packaging\windows") | Out-Null
           Copy-Item -LiteralPath "target/release/dandi.exe" -Destination (Join-Path $cliStage "dandi.exe") -Force
           Copy-Item -LiteralPath "LICENSE" -Destination (Join-Path $cliStage "LICENSE") -Force
+          Copy-Item -LiteralPath "packaging/menu-labels.tsv" -Destination (Join-Path $cliStage "packaging")
           Copy-Item -LiteralPath "packaging/windows/install-context-menu.ps1" -Destination (Join-Path $cliStage "packaging\windows\install-context-menu.ps1") -Force
           Copy-Item -LiteralPath "packaging/windows/uninstall-context-menu.ps1" -Destination (Join-Path $cliStage "packaging\windows\uninstall-context-menu.ps1") -Force
           Compress-Archive -Path (Join-Path $cliStage "*") -DestinationPath "dist-assets/dandi-$env:RELEASE_TAG-windows-x64.zip" -Force

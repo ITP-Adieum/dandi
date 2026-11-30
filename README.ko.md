@@ -120,14 +120,14 @@ Windows 참고:
 ```bash
 # macOS — Dandi.app, 압축 해제한 dandi-v*-macos-arm64.tar.gz, 또는 git 체크아웃에서
 /Applications/Dandi.app/Contents/Resources/packaging/macos/install-quick-actions.sh
-# 선택 옵션: --lang en|ko|ja --dandi-bin /path/to/dandi --dry-run
+# 선택 옵션: --lang en|ko|ja|zh-Hans|zh-Hant|es|fr|de|pt-BR|ru|it|vi|th|id|tr --dandi-bin /path/to/dandi --dry-run
 /Applications/Dandi.app/Contents/Resources/packaging/macos/uninstall-quick-actions.sh
 ```
 
 ```powershell
 # Windows — .msi 설치는 $env:ProgramFiles\Dandi, CLI 압축본·체크아웃은 .\packaging\windows 경로 사용
 powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Dandi\packaging\windows\install-context-menu.ps1"
-# 선택 옵션: -Language en|ko|ja -DandiBin C:\path\to\dandi.exe -DesktopBin C:\path\to\dandi-desktop.exe -DryRun
+# 선택 옵션: -Language en|ko|ja|zh-Hans|zh-Hant|es|fr|de|pt-BR|ru|it|vi|th|id|tr -DandiBin C:\path\to\dandi.exe -DesktopBin C:\path\to\dandi-desktop.exe -DryRun
 powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Dandi\packaging\windows\uninstall-context-menu.ps1"
 ```
 

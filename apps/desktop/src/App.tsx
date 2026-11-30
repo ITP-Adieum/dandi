@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { Loader2, Upload } from "lucide-react";
@@ -31,7 +31,7 @@ import { buildPackRequest, defaultPackDraft, withArchiveExtension } from "./lib/
 import { PasswordModal } from "./components/PasswordModal";
 import { ProgressModal } from "./components/ProgressModal";
 import { TopBar } from "./components/TopBar";
-import { DICTIONARIES, parseLocalePreference, resolveLocale } from "./i18n";
+import { withEnglishFallback, DICTIONARIES, parseLocalePreference, resolveLocale } from "./i18n";
 import { formatBytes } from "./lib/format";
 import {
   desktopReducer,
@@ -87,7 +87,8 @@ export default function App() {
   const stateRef = useRef(state);
   stateRef.current = state;
 
-  const t = DICTIONARIES[locale];
+  const t = useMemo(() => withEnglishFallback(DICTIONARIES[locale]), [locale]);
+  useEffect(() => { document.documentElement.lang = locale; }, [locale]);
 
   // Apply system or manual light/dark theme to :root[data-theme].
   useEffect(() => {
@@ -303,7 +304,7 @@ export default function App() {
   }, []);
 
   const handleOpenArchiveDialog = async () => {
-    const picked = await pickArchiveFile();
+    const picked = await pickArchiveFile(t.openArchive);
     if (picked) {
       await runInspect(picked, null, null);
     }
@@ -620,6 +621,7 @@ export default function App() {
       <TopBar
         t={t}
         archivePath={state.archivePath}
+        locale={locale}
         localePref={localePref}
         theme={theme}
         busy={busy}
