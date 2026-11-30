@@ -1,0 +1,9 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "resources": {
+      "../../../packaging/windows/install-context-menu.ps1": "packaging/windows/install-context-menu.ps1",
+      "../../../packaging/windows/uninstall-context-menu.ps1": "packaging/windows/uninstall-context-menu.ps1"
+    }
+  }
+}

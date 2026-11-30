@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "stage:cli": "node ../../scripts/stage-cli-sidecar.mjs",
     "tauri": "tauri"
   },
   "dependencies": {

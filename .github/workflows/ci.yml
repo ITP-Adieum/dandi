@@ -112,12 +112,73 @@ jobs:
         run: pnpm --dir apps/desktop install --frozen-lockfile
       - name: Build frontend assets
         run: pnpm --dir apps/desktop build
+      - name: Build and stage CLI sidecar
+        run: node scripts/stage-cli-sidecar.mjs
       - name: Clippy (src-tauri)
         run: cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets -- -D warnings
       - name: Rust unit tests (src-tauri)
         run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
       - name: Build Tauri Desktop Bundle (${{ matrix.bundles }})
         run: pnpm --dir apps/desktop tauri build --bundles ${{ matrix.bundles }}
+      - name: Verify macOS App Bundle Contents
+        if: matrix.os == 'macos-latest'
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected_ver="dandi $(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")"
+          raw_app_dir="$(find apps/desktop/src-tauri/target/release/bundle/macos -maxdepth 1 -name '*.app' | head -n 1)"
+          test -n "$raw_app_dir"
+          app_dir="$(cd "$(dirname "$raw_app_dir")" && pwd)/$(basename "$raw_app_dir")"
+          test -x "$app_dir/Contents/MacOS/dandi"
+          ver="$("$app_dir/Contents/MacOS/dandi" --version)"
+          echo "Bundled CLI version: $ver"
+          test "$ver" = "$expected_ver"
+          test -f "$app_dir/Contents/Resources/LICENSE"
+          test -x "$app_dir/Contents/Resources/packaging/macos/install-quick-actions.sh"
+          test -x "$app_dir/Contents/Resources/packaging/macos/uninstall-quick-actions.sh"
+          if find "$app_dir" -name '*.ps1' | grep -q .; then
+            echo "error: unexpected Windows .ps1 script inside macOS bundle" >&2
+            exit 1
+          fi
+          dry_out="$("$app_dir/Contents/Resources/packaging/macos/install-quick-actions.sh" --dry-run)"
+          echo "$dry_out"
+          echo "$dry_out" | grep -Fq "$app_dir/Contents/MacOS/dandi"
+      - name: Verify Windows Bundle Contents
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+          $expectedVer = "dandi " + (Get-Content -Raw "apps/desktop/src-tauri/tauri.conf.json" | ConvertFrom-Json).version
+          $relDir = "apps/desktop/src-tauri/target/release"
+          $cliBin = Join-Path $relDir "dandi.exe"
+          if (-not (Test-Path -LiteralPath $cliBin -PathType Leaf)) { throw "Missing staged dandi.exe in release dir" }
+          $ver = (& $cliBin --version).Trim()
+          Write-Output "Bundled CLI version: $ver"
+          if ($ver -ne $expectedVer) { throw "Unexpected CLI version: $ver (expected $expectedVer)" }
+          $msiFile = Get-ChildItem -Path "apps/desktop/src-tauri/target/release/bundle/msi" -Filter "*.msi" | Select-Object -First 1
+          if (-not $msiFile) { throw "Missing MSI installer" }
+          $msiExtract = Join-Path $env:RUNNER_TEMP "msi-verify"
+          if (Test-Path -LiteralPath $msiExtract) { Remove-Item -LiteralPath $msiExtract -Recurse -Force }
+          $proc = Start-Process -FilePath "msiexec.exe" -ArgumentList "/a", "`"$($msiFile.FullName)`"", "/qn", "TARGETDIR=`"$msiExtract`"" -Wait -PassThru
+          if ($proc.ExitCode -ne 0) { throw "msiexec /a failed with exit code $($proc.ExitCode)" }
+          $allMsiFiles = Get-ChildItem -Path $msiExtract -Recurse -File
+          Write-Output "MSI extracted files:"
+          $allMsiFiles | ForEach-Object { Write-Output "  $($_.FullName)" }
+          $msiDandi = $allMsiFiles | Where-Object { $_.Name -eq "dandi.exe" } | Select-Object -First 1
+          $msiLicense = $allMsiFiles | Where-Object { $_.Name -eq "LICENSE" } | Select-Object -First 1
+          $msiInstallPs1 = $allMsiFiles | Where-Object { $_.FullName -like "*\packaging\windows\install-context-menu.ps1" } | Select-Object -First 1
+          $msiUninstallPs1 = $allMsiFiles | Where-Object { $_.FullName -like "*\packaging\windows\uninstall-context-menu.ps1" } | Select-Object -First 1
+          if (-not $msiDandi) { throw "MSI missing dandi.exe" }
+          if (-not $msiLicense) { throw "MSI missing LICENSE" }
+          if (-not $msiInstallPs1) { throw "MSI missing packaging\windows\install-context-menu.ps1" }
+          if (-not $msiUninstallPs1) { throw "MSI missing packaging\windows\uninstall-context-menu.ps1" }
+          if ($allMsiFiles | Where-Object { $_.Extension -eq ".sh" }) { throw "Unexpected .sh script inside Windows MSI" }
+          $dryOut = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $msiInstallPs1.FullName -DryRun
+          $dryOut | Out-String | Write-Output
+          if (-not (($dryOut -join "`n") -like "*$($msiDandi.FullName)*")) {
+            throw "install-context-menu.ps1 -DryRun did not resolve bundled dandi.exe ($($msiDandi.FullName))"
+          }
       - name: Upload Desktop Installer Artifacts
         uses: actions/upload-artifact@v4
         with:

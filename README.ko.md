@@ -21,6 +21,21 @@ macOS, Windows, Linux 사이에서 압축 파일을 주고받을 때 여전히 �
 
 ---
 
+## 다운로드 및 설치
+
+최신 데스크톱 설치 파일과 CLI 바이너리는 **[GitHub Releases](https://github.com/ITP-Adieum/dandi/releases/latest)**에서 바로 다운로드할 수 있습니다(모든 릴리스에 `SHA256SUMS.txt` 및 `LICENSE` 포함).
+
+| 플랫폼 | 데스크톱 앱 *(`dandi` CLI 및 우클릭 연동 스크립트 내장)* | 단독 CLI |
+|---|---|---|
+| **macOS (Apple Silicon)** | `Dandi-v*-macos-arm64.dmg` (또는 `.app.tar.gz`) | `dandi-v*-macos-arm64.tar.gz` |
+| **Windows (x64)** | `Dandi-v*-windows-x64-setup.exe` (현재 사용자) / `.msi` (전체 사용자) | `dandi-v*-windows-x64.zip` |
+| **Linux (x64)** | — | `dandi-v*-linux-x64.tar.gz` |
+| **소스에서 빌드 (Cargo)** | [`CONTRIBUTING.md`](CONTRIBUTING.md) 참고 | `cargo install --git https://github.com/ITP-Adieum/dandi dandi-cli` |
+
+> 현재 v0.1.0 릴리스는 미서명 빌드입니다. 최초 실행 방법은 아래 [미서명 빌드 최초 실행 안내](#미서명-빌드-최초-실행-안내)를 참고하세요.
+
+---
+
 ## 검증된 100/100 평가 점수 & 성능
 
 단디의 모든 변경은 실제 macOS(`ditto`/`unzip`) 및 실제 Windows(Explorer COM / `Expand-Archive`) 도구를 사용하는 자동 평가 하네스([`dandi-eval`](docs/EVAL_RUBRIC.md))로 채점됩니다.
@@ -81,11 +96,20 @@ Tauri v2 데스크톱 앱(`apps/desktop`)은 `dandi-core` 위의 얇은 GUI 셸�
 
 메인 창을 띄우지 않고 백그라운드에서 조용히 실행되는 두 가지 빠른 동작(`Compress with Dandi`, `Extract with Dandi`)을 `~/Library/Services/`에 설치합니다. 로컬 폴더는 물론 iCloud Drive와 외장 드라이브에서도 안정적으로 동작합니다.
 
+설치된 `Dandi.app`에서 바로 실행(저장소 클론 불필요):
+
 ```bash
-./packaging/macos/install-quick-actions.sh
+/Applications/Dandi.app/Contents/Resources/packaging/macos/install-quick-actions.sh
 # 선택 옵션: --dandi-bin /path/to/dandi --dry-run
 
 # 깔끔하게 제거
+/Applications/Dandi.app/Contents/Resources/packaging/macos/uninstall-quick-actions.sh
+```
+
+단독 CLI 아카이브(`dandi-v*-macos-arm64.tar.gz`)를 푼 폴더나 로컬 git 체크아웃에서 실행할 때:
+
+```bash
+./packaging/macos/install-quick-actions.sh
 ./packaging/macos/uninstall-quick-actions.sh
 ```
 
@@ -93,11 +117,25 @@ Tauri v2 데스크톱 앱(`apps/desktop`)은 `dandi-core` 위의 얇은 GUI 셸�
 
 관리자 권한(UAC) 없이 현재 사용자(`HKCU`) 영역에 깔끔하게 등록되며 Windows 10/11 중복 등록 문제를 일으키지 않습니다.
 
+설치된 데스크톱 앱에서 바로 실행(저장소 클론 불필요):
+
+```powershell
+# -setup.exe(NSIS, 기본 현재 사용자 설치)로 설치한 경우
+powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Dandi\packaging\windows\install-context-menu.ps1"
+
+# .msi(전체 사용자 설치)로 설치한 경우
+powershell -ExecutionPolicy Bypass -File "$env:ProgramFiles\Dandi\packaging\windows\install-context-menu.ps1"
+
+# 선택 옵션: -DandiBin C:\path\to\dandi.exe -DesktopBin C:\path\to\dandi-desktop.exe -DryRun
+
+# 깔끔하게 제거 (.msi 설치는 $env:ProgramFiles 사용)
+powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Dandi\packaging\windows\uninstall-context-menu.ps1"
+```
+
+단독 CLI 아카이브(`dandi-v*-windows-x64.zip`)를 푼 폴더나 로컬 git 체크아웃에서 실행할 때:
+
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\packaging\windows\install-context-menu.ps1
-# 선택 옵션: -DandiBin C:\path\to\dandi.exe -DesktopBin C:\path\to\Dandi.exe -DryRun
-
-# 깔끔하게 제거
 powershell -ExecutionPolicy Bypass -File .\packaging\windows\uninstall-context-menu.ps1
 ```
 
@@ -109,12 +147,14 @@ powershell -ExecutionPolicy Bypass -File .\packaging\windows\uninstall-context-m
 
 코드 서명 인증서 적용 전의 릴리스 빌드는 OS 보안 경고가 표시될 수 있습니다.
 
-- **macOS**: `Dandi.app`을 `/Applications`로 복사한 뒤, Gatekeeper 경고가 뜨면 터미널에서 검역 속성을 제거하세요.
-  ```bash
-  xattr -dr com.apple.quarantine /Applications/Dandi.app
-  # 단독 CLI 바이너리인 경우:
-  xattr -d com.apple.quarantine /path/to/dandi
-  ```
+- **macOS**: `Dandi.app`을 `/Applications`로 복사한 뒤 Gatekeeper 경고가 뜨면 아래 두 방법 중 하나를 사용하세요.
+  1. **시스템 설정 → 개인정보 보호 및 보안 → 확인 없이 열기** 클릭 (영문 UI: **System Settings → Privacy & Security → Open Anyway**)
+  2. 터미널에서 검역 속성 제거:
+     ```bash
+     xattr -dr com.apple.quarantine /Applications/Dandi.app
+     # 단독 CLI 바이너리인 경우:
+     xattr -d com.apple.quarantine /path/to/dandi
+     ```
 - **Windows**: Microsoft Defender SmartScreen에서 *"Windows의 PC 보호"* 창이 뜨면 **추가 정보** → **실행**을 선택하세요. 다운로드 파일은 릴리스 페이지의 `SHA256SUMS.txt`로 무결성을 검증할 수 있습니다.
 
 ---

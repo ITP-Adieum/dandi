@@ -1,16 +1,18 @@
 use std::collections::{BTreeMap, HashSet};
-use std::fs::{self, File};
+use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::thread;
-use std::time::{Duration, Instant};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+use std::time::Instant;
 
 use dandi_core::archive::inspect_zip_raw_headers;
 use dandi_core::{
     inspect, pack, repack_nfc, unpack, ArchiveFormat, CancellationToken, DandiError, EncodingId,
     EntryKind, ExtractMode, InspectOptions, NoopProgressObserver, PackFormat, PackOptions,
-    PathPolicy, RepackOptions, SafetyBudget, SplitStyle, UnpackOptions, MIN_SPLIT_SIZE_BYTES,
+    PathPolicy, ProgressEvent, ProgressObserver, ProgressPhase, RepackOptions, SafetyBudget,
+    SplitStyle, UnpackOptions, MIN_SPLIT_SIZE_BYTES,
 };
 use flate2::write::DeflateEncoder;
 use flate2::Compression;
@@ -2450,46 +2452,105 @@ fn check_ux_01() -> Result<String, String> {
     Ok("single-root no double-wrap, existing folder collision -> ' (2)', multi-root tarbomb auto-wrapped".to_string())
 }
 
+struct CancelOnProgressObserver<F> {
+    target_phase: ProgressPhase,
+    token: CancellationToken,
+    triggered_at: Mutex<Option<Instant>>,
+    pre_cancel_check: F,
+    pre_cancel_ok: AtomicBool,
+}
+
+impl<F> CancelOnProgressObserver<F>
+where
+    F: Fn() -> bool + Send + Sync,
+{
+    fn new(target_phase: ProgressPhase, token: CancellationToken, pre_cancel_check: F) -> Self {
+        Self {
+            target_phase,
+            token,
+            triggered_at: Mutex::new(None),
+            pre_cancel_check,
+            pre_cancel_ok: AtomicBool::new(false),
+        }
+    }
+
+    fn triggered_at(&self) -> Option<Instant> {
+        *self.triggered_at.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn pre_cancel_verified(&self) -> bool {
+        self.pre_cancel_ok.load(Ordering::Acquire)
+    }
+}
+
+impl<F> ProgressObserver for CancelOnProgressObserver<F>
+where
+    F: Fn() -> bool + Send + Sync,
+{
+    fn on_progress(&self, event: &ProgressEvent) {
+        if event.phase != self.target_phase
+            || event.bytes_done == 0
+            || event.entries_done >= event.entries_total
+        {
+            return;
+        }
+        let mut guard = self.triggered_at.lock().unwrap_or_else(|e| e.into_inner());
+        if guard.is_none() {
+            let ok = (self.pre_cancel_check)();
+            self.pre_cancel_ok.store(ok, Ordering::Release);
+            *guard = Some(Instant::now());
+            self.token.cancel();
+        }
+    }
+}
+
 fn check_ux_02() -> Result<String, String> {
     let tmp = TempDir::new().map_err(|e| e.to_string())?;
     let src_dir = tmp.path().join("cancel_src");
     fs::create_dir_all(&src_dir).map_err(|e| e.to_string())?;
 
-    // Create a large single 64 MiB compressible file so streaming pack & unpack take > 80ms
-    // and check cancellation frequently inside the 256 KiB chunk loop.
-    let big_file = src_dir.join("large_stream.txt");
-    {
-        let mut f = File::create(&big_file).map_err(|e| e.to_string())?;
-        let chunk = b"cancellation latency benchmark payload line 0123456789abcdef\n".repeat(1024);
-        for _ in 0..1000 {
-            f.write_all(&chunk).map_err(|e| e.to_string())?;
-        }
+    // Build 16 realistic 512 KiB files (8 MiB total) so both pack and unpack emit
+    // deterministic mid-operation progress ticks after real bytes hit disk, with
+    // remaining entries still queued when cancellation fires.
+    for i in 0..16usize {
+        let data = generate_realistic_mixed_file(2000 + i, 512 * 1024);
+        fs::write(src_dir.join(format!("part_{i:02}.log")), &data).map_err(|e| e.to_string())?;
     }
 
-    // 1. Mid-pack cancellation
+    // 1. Deterministic mid-pack cancellation triggered from ProgressObserver after real bytes write.
     let cancel_pack = CancellationToken::new();
-    let cp_clone = cancel_pack.clone();
-    let cancel_at = Instant::now();
-    let handle = thread::spawn(move || {
-        thread::sleep(Duration::from_millis(20));
-        cp_clone.cancel();
-    });
+    let tmp_root = tmp.path().to_path_buf();
+    let pack_observer =
+        CancelOnProgressObserver::new(ProgressPhase::Packing, cancel_pack.clone(), move || {
+            fs::read_dir(&tmp_root)
+                .ok()
+                .map(|entries| {
+                    entries
+                        .filter_map(|e| e.ok())
+                        .any(|e| e.file_name().to_string_lossy().starts_with(".dandi-tmp-"))
+                })
+                .unwrap_or(false)
+        });
     let out_zip = tmp.path().join("cancelled.zip");
     let pack_res = pack(
         std::slice::from_ref(&src_dir),
         &out_zip,
         &PackOptions {
             cancel: cancel_pack,
-            compression_level: 9,
             ..PackOptions::default()
         },
-        &NoopProgressObserver,
+        &pack_observer,
     );
-    let _ = handle.join();
-    let pack_stop_ms = cancel_at
-        .elapsed()
-        .saturating_sub(Duration::from_millis(20))
-        .as_millis();
+    let pack_triggered_at = pack_observer.triggered_at().ok_or_else(|| {
+        "pack cancellation observer never observed a mid-pack progress tick".to_string()
+    })?;
+    let pack_stop_ms = pack_triggered_at.elapsed().as_millis();
+    if !pack_observer.pre_cancel_verified() {
+        return Err(
+            "expected active .dandi-tmp-* staging file on disk when mid-pack cancel fired"
+                .to_string(),
+        );
+    }
     if !matches!(pack_res, Err(DandiError::Cancelled)) {
         return Err(format!("expected pack Cancelled, got {pack_res:?}"));
     }
@@ -2508,7 +2569,7 @@ fn check_ux_02() -> Result<String, String> {
         }
     }
 
-    // 2. Pack cleanly, then test mid-unpack cancellation
+    // 2. Pack cleanly, then trigger deterministic mid-unpack cancellation after real bytes extract.
     let full_zip = tmp.path().join("full.zip");
     pack(
         &[src_dir],
@@ -2519,13 +2580,12 @@ fn check_ux_02() -> Result<String, String> {
     .map_err(|e| e.to_string())?;
 
     let cancel_unpack = CancellationToken::new();
-    let cu_clone = cancel_unpack.clone();
-    let u_start = Instant::now();
-    let u_handle = thread::spawn(move || {
-        thread::sleep(Duration::from_millis(10));
-        cu_clone.cancel();
-    });
     let unpack_dest = tmp.path().join("cancelled_unpack");
+    let dest_check = unpack_dest.clone();
+    let unpack_observer =
+        CancelOnProgressObserver::new(ProgressPhase::Unpacking, cancel_unpack.clone(), move || {
+            dest_check.exists()
+        });
     let unpack_res = unpack(
         &full_zip,
         &unpack_dest,
@@ -2533,49 +2593,32 @@ fn check_ux_02() -> Result<String, String> {
             cancel: cancel_unpack,
             ..UnpackOptions::default()
         },
-        &NoopProgressObserver,
+        &unpack_observer,
     );
-    let _ = u_handle.join();
-    let unpack_stop_ms = u_start
-        .elapsed()
-        .saturating_sub(Duration::from_millis(10))
-        .as_millis();
-
-    // If unpack finished faster than 10ms on very fast NVMe, also test pre-cancelled token cleanly.
-    if unpack_res.is_ok() {
-        let pre_cancel = CancellationToken::new();
-        pre_cancel.cancel();
-        let d2 = tmp.path().join("pre_cancelled_unpack");
-        let r2 = unpack(
-            &full_zip,
-            &d2,
-            &UnpackOptions {
-                cancel: pre_cancel,
-                ..UnpackOptions::default()
-            },
-            &NoopProgressObserver,
+    let unpack_triggered_at = unpack_observer.triggered_at().ok_or_else(|| {
+        "unpack cancellation observer never observed a mid-unpack progress tick".to_string()
+    })?;
+    let unpack_stop_ms = unpack_triggered_at.elapsed().as_millis();
+    if !unpack_observer.pre_cancel_verified() {
+        return Err(
+            "expected partial extraction directory on disk when mid-unpack cancel fired"
+                .to_string(),
         );
-        if !matches!(r2, Err(DandiError::Cancelled)) || d2.exists() {
-            return Err(format!("pre-cancelled unpack failed cleanup: {r2:?}"));
-        }
-    } else {
-        if !matches!(unpack_res, Err(DandiError::Cancelled)) {
-            return Err(format!("expected unpack Cancelled, got {unpack_res:?}"));
-        }
-        if unpack_stop_ms >= 200 {
-            return Err(format!(
-                "unpack cancellation took {unpack_stop_ms}ms >= 200ms"
-            ));
-        }
-        if unpack_dest.exists() {
-            return Err(
-                "partial extraction directory remained after unpack cancellation".to_string(),
-            );
-        }
+    }
+    if !matches!(unpack_res, Err(DandiError::Cancelled)) {
+        return Err(format!("expected unpack Cancelled, got {unpack_res:?}"));
+    }
+    if unpack_stop_ms >= 200 {
+        return Err(format!(
+            "unpack cancellation took {unpack_stop_ms}ms >= 200ms"
+        ));
+    }
+    if unpack_dest.exists() {
+        return Err("partial extraction directory remained after unpack cancellation".to_string());
     }
 
     Ok(format!(
-        "pack cancelled in {pack_stop_ms}ms & unpack cancelled cleanly with zero orphan files"
+        "deterministic mid-op cancel: pack stopped in {pack_stop_ms}ms & unpack stopped in {unpack_stop_ms}ms with zero orphan files"
     ))
 }
 

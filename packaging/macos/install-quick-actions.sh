@@ -10,6 +10,7 @@ shopt -u patsub_replacement 2>/dev/null || true
 DRY_RUN=0
 DANDI_BIN_ARG=""
 SERVICES_DIR="${HOME}/Library/Services"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 usage() {
   cat <<'EOF'
@@ -66,24 +67,36 @@ resolve_dandi_bin() {
     return 0
   fi
 
+  local candidate resolved_dir
+  # Prefer the bundled CLI sibling when executed from inside Dandi.app or an extracted CLI archive.
+  for candidate in \
+    "${SCRIPT_DIR}/../../../MacOS/dandi" \
+    "${SCRIPT_DIR}/../../dandi"; do
+    if [[ -f "$candidate" && -x "$candidate" ]]; then
+      resolved_dir="$(cd "$(dirname "$candidate")" && pwd)"
+      printf '%s/%s\n' "$resolved_dir" "$(basename "$candidate")"
+      return 0
+    fi
+  done
+
   if command -v dandi >/dev/null 2>&1; then
     command -v dandi
     return 0
   fi
 
-  local candidate
   for candidate in \
+    "/Applications/Dandi.app/Contents/MacOS/dandi" \
+    "${HOME}/Applications/Dandi.app/Contents/MacOS/dandi" \
     "/opt/homebrew/bin/dandi" \
     "/usr/local/bin/dandi" \
-    "${HOME}/.cargo/bin/dandi" \
-    "/Applications/Dandi.app/Contents/MacOS/dandi"; do
-    if [[ -x "$candidate" ]]; then
+    "${HOME}/.cargo/bin/dandi"; do
+    if [[ -f "$candidate" && -x "$candidate" ]]; then
       printf '%s\n' "$candidate"
       return 0
     fi
   done
 
-  printf '%s\n' "/usr/local/bin/dandi"
+  printf '%s\n' "/Applications/Dandi.app/Contents/MacOS/dandi"
 }
 
 xml_escape() {
@@ -102,7 +115,7 @@ bash_single_quote() {
 }
 
 DANDI_BIN="$(resolve_dandi_bin)"
-if [[ ! -x "$DANDI_BIN" ]]; then
+if [[ ! -f "$DANDI_BIN" || ! -x "$DANDI_BIN" ]]; then
   echo "note: '$DANDI_BIN' is not currently executable; the workflow will also search standard PATH locations at runtime." >&2
 fi
 
@@ -127,7 +140,7 @@ APPLESCRIPT
 
 find_dandi() {
   local configured=${DANDI_BIN_QUOTED}
-  if [[ -x "\$configured" ]]; then
+  if [[ -f "\$configured" && -x "\$configured" ]]; then
     printf '%s\n' "\$configured"
     return 0
   fi
@@ -136,8 +149,8 @@ find_dandi() {
     return 0
   fi
   local c
-  for c in "/opt/homebrew/bin/dandi" "/usr/local/bin/dandi" "\${HOME}/.cargo/bin/dandi" "/Applications/Dandi.app/Contents/MacOS/dandi"; do
-    if [[ -x "\$c" ]]; then
+  for c in "/Applications/Dandi.app/Contents/MacOS/dandi" "\${HOME}/Applications/Dandi.app/Contents/MacOS/dandi" "/opt/homebrew/bin/dandi" "/usr/local/bin/dandi" "\${HOME}/.cargo/bin/dandi"; do
+    if [[ -f "\$c" && -x "\$c" ]]; then
       printf '%s\n' "\$c"
       return 0
     fi
