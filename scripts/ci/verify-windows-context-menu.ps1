@@ -45,7 +45,8 @@ function Get-RegistrySnapshot {
                 ForEach-Object { $lines.Add($_.Name) }
         }
     }
-    return ($lines | Sort-Object)
+    # Leading comma: an empty snapshot must stay an empty array, not $null.
+    return ,[string[]]@($lines | Sort-Object)
 }
 
 function Get-DefaultValue([string]$Key) {
@@ -65,13 +66,14 @@ function Assert-Registered([string]$ExpectedCompressLabel, [string]$ExpectedCliP
     Write-Output "  registered: '$label' -> $command"
 }
 
-function Assert-NotRegistered([string[]]$Baseline, [string]$When) {
+function Assert-NotRegistered([AllowEmptyCollection()][string[]]$Baseline, [string]$When) {
     $left = @(Get-VerbKeys | Where-Object { Test-Path -LiteralPath $_ })
     if ($left.Count -gt 0) { throw "${When}: Dandi verbs left behind:`n$($left -join "`n")" }
     $now = Get-RegistrySnapshot
-    $diff = Compare-Object -ReferenceObject $Baseline -DifferenceObject $now
-    if ($diff) {
-        throw "${When}: registry differs from the pre-install snapshot:`n$($diff | Out-String)"
+    $added = @($now | Where-Object { $_ -notin $Baseline })
+    $removed = @($Baseline | Where-Object { $_ -notin $now })
+    if ($added.Count -gt 0 -or $removed.Count -gt 0) {
+        throw "${When}: registry differs from the pre-install snapshot:`nadded:`n$($added -join "`n")`nremoved:`n$($removed -join "`n")"
     }
     Write-Output "  no Dandi keys and no leftover parent keys ($When)"
 }

@@ -99,9 +99,11 @@ pub struct ShellIntegration {
 }
 
 impl ShellIntegration {
-    /// Resolves paths for the running app. Debug builds use a sandbox location that
-    /// Explorer / Finder never read, so `tauri dev` cannot overwrite a developer's menu.
+    /// Resolves paths for the running app. Debug builds keep the menu and the state file
+    /// in a sandbox that Explorer / Finder never read, so `tauri dev` cannot change a
+    /// developer's real menu or the installed app's recorded choice (same config dir).
     pub fn for_app(resource_dir: &Path, config_dir: &Path) -> Self {
+        let sandbox = config_dir.join("dev-sandbox");
         let exe = std::env::current_exe().ok();
         let exe_dir = exe.as_deref().and_then(Path::parent).map(Path::to_path_buf);
         let cli_name = if cfg!(windows) { "dandi.exe" } else { "dandi" };
@@ -116,13 +118,11 @@ impl ShellIntegration {
 
         let target = if cfg!(target_os = "macos") {
             let services = if cfg!(debug_assertions) {
-                config_dir.join("dev-sandbox").join("Services")
+                Some(sandbox.join("Services"))
             } else {
-                home_dir()
-                    .map(|h| h.join("Library").join("Services"))
-                    .unwrap_or_default()
+                home_dir().map(|h| h.join("Library").join("Services"))
             };
-            MenuTarget::MacServices(services)
+            services.map_or(MenuTarget::Unsupported, MenuTarget::MacServices)
         } else if cfg!(windows) {
             let root = if cfg!(debug_assertions) {
                 r"Software\DandiDev\Classes"
@@ -139,7 +139,11 @@ impl ShellIntegration {
             scripts_dir: resource_dir.join("packaging").join(platform_dir),
             cli_bin,
             desktop_bin: exe,
-            state_file: config_dir.join(STATE_FILE_NAME),
+            state_file: if cfg!(debug_assertions) {
+                sandbox.join(STATE_FILE_NAME)
+            } else {
+                config_dir.join(STATE_FILE_NAME)
+            },
             target,
             translocated,
         }
