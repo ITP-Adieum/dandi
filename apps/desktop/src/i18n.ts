@@ -614,6 +614,9 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
 
 /** Language names shown in their own language, whatever the current UI language is. */
 export const LOCALE_NAMES: Record<Locale, string> = {
+  ko: "한국어",
+  en: "English",
+  ja: "日本語",
   "zh-Hans": "简体中文",
   "zh-Hant": "繁體中文",
   "es": "Español",
@@ -626,9 +629,6 @@ export const LOCALE_NAMES: Record<Locale, string> = {
   "th": "ไทย",
   "id": "Bahasa Indonesia",
   "tr": "Türkçe",
-  en: "English",
-  ko: "한국어",
-  ja: "日本語",
 };
 
 export const SUPPORTED_LOCALES = Object.keys(LOCALE_NAMES) as Locale[];

@@ -52,6 +52,10 @@ Import-Csv -LiteralPath (Join-Path $PSScriptRoot "..\menu-labels.tsv") -Delimite
 function Resolve-MenuLanguage {
     param([string]$Requested)
     if (-not $Requested) { $Requested = (Get-UICulture).Name }
+    # NSIS supplies the language identifier selected by the installer.
+    if ($Requested -match '^\d+$') {
+        $Requested = [Globalization.CultureInfo]::GetCultureInfo([int]$Requested).Name
+    }
     if ($MenuLabels.ContainsKey($Requested)) { return $Requested }
     $parts = $Requested -split '[-_]'
     switch ($parts[0]) {
@@ -169,7 +173,7 @@ if ($SkipIfDisabled) {
         Write-Output "Right-click menu is turned off in Dandi settings; leaving it unregistered."
         return
     }
-    if ($state -match '^\s*on\s+(\S+)\s*$') {
+    if ($state -match '^\s*on\s+(\S+)\s*$' -and $MenuLabels.ContainsKey($Matches[1])) {
         $Language = $Matches[1]
     }
 }

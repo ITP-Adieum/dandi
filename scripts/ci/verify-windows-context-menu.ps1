@@ -25,7 +25,7 @@ $Classes = "HKCU:\Software\Classes"
 $Extensions = @(".zip", ".7z", ".rar", ".z01", ".001", ".tar", ".tgz", ".gz", ".zst", ".bz2", ".xz", ".tzst", ".tbz2", ".txz")
 $StateDir = Join-Path $env:APPDATA "com.itp-adieum.dandi"
 $StateFile = Join-Path $StateDir "context-menu.state"
-$KoCompress = [regex]::Unescape("단디로 압축")
+$catalog = Import-Csv -LiteralPath (Join-Path $PSScriptRoot "../../packaging/menu-labels.tsv") -Encoding utf8 -Delimiter "`t"
 
 function Get-VerbKeys {
     $keys = @("$Classes\*\shell\DandiCompress", "$Classes\Directory\shell\DandiCompress")
@@ -53,12 +53,17 @@ function Get-DefaultValue([string]$Key) {
     return (Get-Item -LiteralPath $Key).GetValue("")
 }
 
-function Assert-Registered([string]$ExpectedCompressLabel, [string]$ExpectedCliPath) {
+function Assert-Registered([string]$Locale, [string]$ExpectedCliPath) {
     foreach ($key in Get-VerbKeys) {
         if (-not (Test-Path -LiteralPath "$key\command")) { throw "missing verb: $key\command" }
     }
     $label = Get-DefaultValue "$Classes\*\shell\DandiCompress"
-    if ($label -ne $ExpectedCompressLabel) { throw "compress label '$label' (expected '$ExpectedCompressLabel')" }
+    $expected = $catalog | Where-Object locale -eq $Locale
+    if ($label -cne $expected.compress) { throw "Unexpected $Locale compress label: $label" }
+    foreach ($action in "Extract", "Open") {
+        $actual = Get-DefaultValue "$Classes\SystemFileAssociations\.zip\shell\Dandi$action"
+        if ($actual -cne $expected.$action) { throw "Unexpected $Locale $action label: $actual" }
+    }
     $command = Get-DefaultValue "$Classes\*\shell\DandiCompress\command"
     if (-not $command.Contains("`"$ExpectedCliPath`"")) { throw "compress command '$command' does not run '$ExpectedCliPath'" }
     $model = (Get-Item -LiteralPath "$Classes\SystemFileAssociations\.zip\shell\DandiExtract").GetValue("MultiSelectModel")
@@ -103,7 +108,7 @@ function Uninstall-Nsis {
 
 Write-Output "NSIS: fresh install registers the menu"
 Invoke-Checked $NsisInstaller @("/S")
-Assert-Registered "Compress with Dandi" $nsisCli
+Assert-Registered "en" $nsisCli
 Uninstall-Nsis
 Assert-NotRegistered $baseline "after NSIS uninstall"
 
@@ -114,9 +119,9 @@ Assert-NotRegistered $baseline "after NSIS install with state=off"
 Uninstall-Nsis
 
 Write-Output "NSIS: reinstall uses the language the app recorded"
-Set-State "on ko"
+Set-State "on zh-Hant"
 Invoke-Checked $NsisInstaller @("/S")
-Assert-Registered $KoCompress $nsisCli
+Assert-Registered "zh-Hant" $nsisCli
 Uninstall-Nsis
 Assert-NotRegistered $baseline "after second NSIS uninstall"
 Remove-Item -LiteralPath $StateFile -ErrorAction SilentlyContinue
@@ -149,7 +154,7 @@ try {
     Write-Output "MSI: install registers the menu"
     Assert-NotRegistered $baseline "before MSI install"
     Invoke-Checked "msiexec.exe" @("/i", "`"$MsiInstaller`"", "/qn", "/norestart", "/l*v", "`"$msiLog`"")
-    Assert-Registered "Compress with Dandi" $msiCli
+    Assert-Registered "en" $msiCli
     Invoke-Checked "msiexec.exe" @("/x", "`"$MsiInstaller`"", "/qn", "/norestart", "/l*v", "`"$msiUninstallLog`"")
     Assert-NotRegistered $baseline "after MSI uninstall"
 }

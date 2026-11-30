@@ -100,6 +100,8 @@ Tauri v2 데스크톱 앱(`apps/desktop`)은 `dandi-core` 위의 얇은 GUI 셸�
 - **macOS**: `Dandi.app`을 처음 실행할 때 Finder 빠른 동작을 `~/Library/Services/`에 추가합니다(Finder → 우클릭 → 빠른 동작). 메인 창을 띄우지 않고 백그라운드에서 실행되며 로컬 폴더, iCloud Drive, 외장 드라이브에서 모두 동작합니다. 다운로드 폴더에서 바로 실행하면 macOS가 임시 사본으로 실행하므로, 응용 프로그램 폴더로 옮긴 뒤에 등록합니다.
 - **켜기 / 끄기**: 상단 막대의 톱니 버튼 → **우클릭 메뉴**. 스위치는 실제 등록 상태를 보여 줍니다. 끈 상태는 다시 실행하거나 재설치·업데이트해도 유지됩니다.
 
+앱과 우클릭 메뉴는 15개 언어를 지원합니다. [ko, en, ja, zh-Hans, zh-Hant, es, fr, de, pt-BR, ru, it, vi, th, id, tr](packaging/menu-labels.tsv)
+
 | 언어 | 파일·폴더 | 압축 파일 |
 | --- | --- | --- |
 | English | Compress with Dandi | Extract with Dandi · Open with Dandi |
@@ -120,14 +122,14 @@ Windows 참고:
 ```bash
 # macOS — Dandi.app, 압축 해제한 dandi-v*-macos-arm64.tar.gz, 또는 git 체크아웃에서
 /Applications/Dandi.app/Contents/Resources/packaging/macos/install-quick-actions.sh
-# 선택 옵션: --lang en|ko|ja|zh-Hans|zh-Hant|es|fr|de|pt-BR|ru|it|vi|th|id|tr --dandi-bin /path/to/dandi --dry-run
+# 선택 옵션: --lang zh-Hant --dandi-bin /path/to/dandi --dry-run
 /Applications/Dandi.app/Contents/Resources/packaging/macos/uninstall-quick-actions.sh
 ```
 
 ```powershell
 # Windows — .msi 설치는 $env:ProgramFiles\Dandi, CLI 압축본·체크아웃은 .\packaging\windows 경로 사용
 powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Dandi\packaging\windows\install-context-menu.ps1"
-# 선택 옵션: -Language en|ko|ja|zh-Hans|zh-Hant|es|fr|de|pt-BR|ru|it|vi|th|id|tr -DandiBin C:\path\to\dandi.exe -DesktopBin C:\path\to\dandi-desktop.exe -DryRun
+# 선택 옵션: -Language pt-BR -DandiBin C:\path\to\dandi.exe -DesktopBin C:\path\to\dandi-desktop.exe -DryRun
 powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Dandi\packaging\windows\uninstall-context-menu.ps1"
 ```
 

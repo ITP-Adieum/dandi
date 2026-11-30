@@ -5,7 +5,7 @@
 
 !macro NSIS_HOOK_POSTINSTALL
   Push $R9
-  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\packaging\windows\install-context-menu.ps1" -DandiBin "$INSTDIR\dandi.exe" -DesktopBin "$INSTDIR\${MAINBINARYNAME}.exe" -SkipIfDisabled'
+  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\packaging\windows\install-context-menu.ps1" -DandiBin "$INSTDIR\dandi.exe" -DesktopBin "$INSTDIR\${MAINBINARYNAME}.exe" -Language $LANGUAGE -SkipIfDisabled'
   Pop $R9 ; exit code: a failed registration must not fail the install
   Pop $R9
 !macroend

@@ -444,7 +444,8 @@ mod tests {
         assert_eq!(Preference::parse(" off \r\n"), Some(Preference::Off));
         assert_eq!(Preference::parse("garbage"), None);
         assert_eq!(Preference::parse(""), None);
-        for row in include_str!("../../../../packaging/menu-labels.tsv").lines().skip(1) {
+        let catalog = include_str!("../../../../packaging/menu-labels.tsv");
+        for row in catalog.lines().skip(1) {
             let code = row.split('\t').next().unwrap();
             assert_eq!(MenuLocale::parse(code).unwrap().code(), code);
         }

@@ -100,6 +100,8 @@ The installers set it up for you; nothing to run by hand.
 - **macOS**: the first launch of `Dandi.app` adds Finder Quick Actions to `~/Library/Services/` (Finder → right-click → Quick Actions). They run in the background without opening the main window and work on local folders, iCloud Drive, and external drives. If you start Dandi straight from Downloads, macOS runs it from a temporary copy, so registration waits until you move it to Applications.
 - **On / off**: the gear button in the top bar → **Right-click menu**. The switch shows what is actually registered. Turning it off is remembered across launches, reinstalls, and updates.
 
+The desktop and shell menus support 15 languages. [ko, en, ja, zh-Hans, zh-Hant, es, fr, de, pt-BR, ru, it, vi, th, id, tr](packaging/menu-labels.tsv)
+
 | Language | Files & folders | Archives |
 | --- | --- | --- |
 | English | Compress with Dandi | Extract with Dandi · Open with Dandi |
@@ -120,14 +122,14 @@ For the standalone CLI archives, or to re-register by hand:
 ```bash
 # macOS — from Dandi.app, an extracted dandi-v*-macos-arm64.tar.gz, or a git checkout
 /Applications/Dandi.app/Contents/Resources/packaging/macos/install-quick-actions.sh
-# Optional flags: --lang en|ko|ja|zh-Hans|zh-Hant|es|fr|de|pt-BR|ru|it|vi|th|id|tr --dandi-bin /path/to/dandi --dry-run
+# Optional flags: --lang zh-Hant --dandi-bin /path/to/dandi --dry-run
 /Applications/Dandi.app/Contents/Resources/packaging/macos/uninstall-quick-actions.sh
 ```
 
 ```powershell
 # Windows — use $env:ProgramFiles\Dandi for .msi installs, or .\packaging\windows in a CLI archive / checkout
 powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Dandi\packaging\windows\install-context-menu.ps1"
-# Optional flags: -Language en|ko|ja|zh-Hans|zh-Hant|es|fr|de|pt-BR|ru|it|vi|th|id|tr -DandiBin C:\path\to\dandi.exe -DesktopBin C:\path\to\dandi-desktop.exe -DryRun
+# Optional flags: -Language pt-BR -DandiBin C:\path\to\dandi.exe -DesktopBin C:\path\to\dandi-desktop.exe -DryRun
 powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Dandi\packaging\windows\uninstall-context-menu.ps1"
 ```
 

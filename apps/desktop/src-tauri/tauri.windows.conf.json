@@ -9,7 +9,7 @@
     "windows": {
       "nsis": {
         "installMode": "currentUser",
-        "languages": ["English", "Korean", "Japanese"],
+        "languages": ["English", "Korean", "Japanese", "SimpChinese", "TradChinese", "Spanish", "French", "German", "PortugueseBR", "Russian", "Italian", "Vietnamese", "Thai", "Indonesian", "Turkish"],
         "installerHooks": "windows/hooks.nsh"
       },
       "wix": {
