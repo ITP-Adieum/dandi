@@ -630,18 +630,6 @@ fn next_temp_prefix(parent: &Path) -> PathBuf {
     parent.join(format!(".dandi-split-{pid}-{seq}-{nanos}"))
 }
 
-fn rename_volume(src: &Path, dst: &Path) -> Result<()> {
-    let fs_src = to_fs_path(src);
-    let fs_dst = to_fs_path(dst);
-    #[cfg(windows)]
-    {
-        if fs_dst.exists() {
-            fs::remove_file(&fs_dst).map_err(|e| DandiError::io(dst, e))?;
-        }
-    }
-    fs::rename(&fs_src, &fs_dst).map_err(|e| DandiError::io(dst, e))
-}
-
 /// Leftover disks of an older PKWARE set at the same name: the part of the run counting up
 /// from `.z01` that lies at or past `first_stale` (`.z03`, `.z04` after re-packing into three
 /// disks). Without `.z01` there is no older set, and names past a gap (`backup.z99`) are
@@ -735,52 +723,94 @@ pub(crate) fn ensure_split_destination_free(output: &Path, style: SplitStyle) ->
     }
 }
 
-/// Renames staged temp volumes onto their final names. On any failure, every staged temp and
-/// every volume already renamed is removed so no half-written set is left behind.
+/// A sibling directory serializes replacement of this set and keeps the previous volumes
+/// recoverable until every new volume has been installed.
 fn commit_staged_volumes(
+    output: &Path,
     staged: &mut Vec<PathBuf>,
     final_paths: &[PathBuf],
-    stale: &[PathBuf],
+    find_stale: impl FnOnce() -> Result<Vec<PathBuf>>,
     overwrite: bool,
 ) -> Result<()> {
     if staged.len() != final_paths.len() {
         return Err(DandiError::ArchiveEngine(
-            "staged volume count mismatch".to_string(),
+            "staged volume count mismatch".into(),
         ));
     }
-
-    if !overwrite {
-        if let Some(existing) = final_paths
-            .iter()
-            .chain(stale.iter())
-            .find(|p| to_fs_path(p).exists())
-        {
-            return Err(DandiError::AlreadyExists {
-                path: existing.clone(),
-            });
-        }
+    let mut backup_name = output.as_os_str().to_owned();
+    backup_name.push(".dandi-backup");
+    let backup = to_fs_path(Path::new(&backup_name));
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
     }
-    for old in stale {
-        match fs::remove_file(to_fs_path(old)) {
-            Ok(()) => {}
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-            Err(e) => return Err(DandiError::io(old, e)),
-        }
-    }
+    builder
+        .create(&backup)
+        .map_err(|e| DandiError::io(&backup, e))?;
 
-    let mut committed: Vec<PathBuf> = Vec::with_capacity(final_paths.len());
-    for (src, dst) in staged.iter().zip(final_paths.iter()) {
-        if let Err(err) = rename_volume(src, dst) {
-            for done in &committed {
-                let _ = fs::remove_file(to_fs_path(done));
+    let mut saved = Vec::new();
+    let mut installed = 0;
+    let result = (|| {
+        let stale = find_stale()?;
+        for dst in final_paths.iter().chain(&stale) {
+            let path = to_fs_path(dst);
+            match fs::symlink_metadata(&path) {
+                Ok(meta) if !overwrite || !meta.is_file() => {
+                    return Err(DandiError::AlreadyExists { path: dst.clone() });
+                }
+                Ok(_) => {
+                    let name = dst.file_name().ok_or_else(|| {
+                        DandiError::InvalidInput(format!(
+                            "missing volume filename: {}",
+                            dst.display()
+                        ))
+                    })?;
+                    let previous = backup.join(name);
+                    fs::rename(&path, &previous).map_err(|e| DandiError::io(dst, e))?;
+                    saved.push((previous, path));
+                }
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                Err(e) => return Err(DandiError::io(dst, e)),
             }
-            return Err(err);
         }
-        committed.push(dst.clone());
+        for (src, dst) in staged.iter().zip(final_paths) {
+            super::zip::writer::commit_temp_file(src, dst, false)?;
+            installed += 1;
+        }
+        Ok(())
+    })();
+
+    if let Err(err) = result {
+        let mut rollback_error = None;
+        for dst in &final_paths[..installed] {
+            if let Err(e) = fs::remove_file(to_fs_path(dst)) {
+                rollback_error = Some(e);
+            }
+        }
+        for (previous, dst) in saved.iter().rev() {
+            if fs::symlink_metadata(dst).is_ok() {
+                rollback_error = Some(io::ErrorKind::AlreadyExists.into());
+            } else if let Err(e) = fs::rename(previous, dst) {
+                rollback_error = Some(e);
+            }
+        }
+        if let Some(e) = rollback_error {
+            return Err(DandiError::ArchiveEngine(format!(
+                "{err}; volume rollback failed ({e}); recovery directory: {}",
+                backup.display()
+            )));
+        }
+        fs::remove_dir(&backup).map_err(|e| DandiError::io(&backup, e))?;
+        return Err(err);
     }
 
     staged.clear();
-    Ok(())
+    for (previous, _) in saved {
+        fs::remove_file(&previous).map_err(|e| DandiError::io(&previous, e))?;
+    }
+    fs::remove_dir(&backup).map_err(|e| DandiError::io(&backup, e))
 }
 
 /// Streaming `Write + Seek` numeric split writer producing `.001`, `.002`, ... volumes.
@@ -902,10 +932,16 @@ impl SplitVolumeWriter {
         let final_paths: Vec<PathBuf> = (1..=count as u32)
             .map(|i| numeric_volume_name(output_base, i, width))
             .collect();
-        let stale = stale_numeric_volumes(output_base, count, width)?;
+        let find_stale = || stale_numeric_volumes(output_base, count, width);
 
         let mut staged = std::mem::take(&mut self.temp_paths);
-        if let Err(err) = commit_staged_volumes(&mut staged, &final_paths, &stale, overwrite) {
+        if let Err(err) = commit_staged_volumes(
+            output_base,
+            &mut staged,
+            &final_paths,
+            find_stale,
+            overwrite,
+        ) {
             self.temp_paths = staged;
             return Err(err);
         }
@@ -1233,10 +1269,12 @@ impl PkwareSplitWriter {
         let num_disks = self.temp_paths.len();
         let final_paths = pkware_final_volume_paths(output_zip, num_disks);
         let first_stale = u32::try_from(num_disks).unwrap_or(MAX_SPLIT_VOLUMES);
-        let stale = stale_pkware_volumes(output_zip, first_stale);
+        let find_stale = || Ok(stale_pkware_volumes(output_zip, first_stale));
 
         let mut staged = std::mem::take(&mut self.temp_paths);
-        if let Err(err) = commit_staged_volumes(&mut staged, &final_paths, &stale, overwrite) {
+        if let Err(err) =
+            commit_staged_volumes(output_zip, &mut staged, &final_paths, find_stale, overwrite)
+        {
             self.temp_paths = staged;
             return Err(err);
         }
@@ -1353,6 +1391,34 @@ pub fn parse_size_spec(spec: &str) -> Result<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failed_split_commit_restores_replaced_and_stale_volumes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let at = |name: &str| tmp.path().join(name);
+        let paths = [at("old.001"), at("old.002")];
+        let stale = at("old.003");
+        for path in paths.iter().chain([&stale]) {
+            fs::write(path, path.file_name().unwrap().to_str().unwrap()).unwrap();
+        }
+        let mut staged = vec![at("new-1"), at("missing")];
+        fs::write(&staged[0], "replacement").unwrap();
+        assert!(commit_staged_volumes(
+            &at("old"),
+            &mut staged,
+            &paths,
+            || Ok(vec![stale.clone()]),
+            true
+        )
+        .is_err());
+        for path in paths.iter().chain([&stale]) {
+            assert_eq!(
+                fs::read_to_string(path).unwrap(),
+                path.file_name().unwrap().to_str().unwrap()
+            );
+        }
+        assert!(!at("old.dandi-backup").exists());
+    }
 
     #[test]
     fn parse_size_spec_accepts_binary_units() {
