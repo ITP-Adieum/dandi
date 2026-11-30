@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { DICTIONARIES, detectSystemLocale } from "./i18n";
+import {
+  DICTIONARIES,
+  LOCALE_NAMES,
+  SUPPORTED_LOCALES,
+  detectSystemLocale,
+  parseLocalePreference,
+  resolveLocale,
+} from "./i18n";
 
 describe("i18n dictionaries", () => {
   it("contains identical top-level keys across en, ko, and ja", () => {
@@ -27,6 +34,31 @@ describe("i18n dictionaries", () => {
     expect(detectSystemLocale("ja-JP")).toBe("ja");
     expect(detectSystemLocale("en-US")).toBe("en");
     expect(detectSystemLocale("fr-FR")).toBe("en");
+  });
+
+  it("defaults the saved language to system and keeps older explicit choices", () => {
+    expect(parseLocalePreference(null)).toBe("system");
+    expect(parseLocalePreference("")).toBe("system");
+    expect(parseLocalePreference("fr")).toBe("system");
+    expect(parseLocalePreference("system")).toBe("system");
+    expect(parseLocalePreference("ko")).toBe("ko");
+    expect(parseLocalePreference("en")).toBe("en");
+    expect(parseLocalePreference("ja")).toBe("ja");
+  });
+
+  it("resolves system to the OS language with an English fallback", () => {
+    expect(resolveLocale("system", "ko-KR")).toBe("ko");
+    expect(resolveLocale("system", "ja")).toBe("ja");
+    expect(resolveLocale("system", "de-DE")).toBe("en");
+    expect(resolveLocale("system", "zh-Hans-CN")).toBe("en");
+    expect(resolveLocale("ja", "ko-KR")).toBe("ja");
+    expect(resolveLocale("en", "ja-JP")).toBe("en");
+  });
+
+  it("names every supported language in its own script", () => {
+    expect([...SUPPORTED_LOCALES].sort()).toEqual(Object.keys(DICTIONARIES).sort());
+    expect(LOCALE_NAMES).toEqual({ en: "English", ko: "한국어", ja: "日本語" });
+    expect(DICTIONARIES.en.languageSystem).toContain("English");
   });
 
   it("includes explicit Windows Explorer AES-256 note in all languages", () => {

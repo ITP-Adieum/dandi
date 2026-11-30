@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Explorer right-click menu for the MSI. Same scripts as the NSIS hooks. The MSI installs
+  per machine, so both actions impersonate the user running msiexec and only reach that
+  user's HKCU. Major upgrades skip both, keeping the user's on/off choice.
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <!-- Referenced from tauri.windows.conf.json so the linker pulls in this fragment. -->
+    <ComponentGroup Id="DandiContextMenu" />
+
+    <CustomAction Id="DandiRegisterContextMenu"
+                  Directory="INSTALLDIR"
+                  Execute="deferred"
+                  Impersonate="yes"
+                  Return="ignore"
+                  ExeCommand="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File &quot;[INSTALLDIR]packaging\windows\install-context-menu.ps1&quot; -DandiBin &quot;[INSTALLDIR]dandi.exe&quot; -DesktopBin &quot;[INSTALLDIR]dandi-desktop.exe&quot; -SkipIfDisabled" />
+
+    <CustomAction Id="DandiUnregisterContextMenu"
+                  Directory="INSTALLDIR"
+                  Execute="deferred"
+                  Impersonate="yes"
+                  Return="ignore"
+                  ExeCommand="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File &quot;[INSTALLDIR]packaging\windows\uninstall-context-menu.ps1&quot;" />
+
+    <InstallExecuteSequence>
+      <Custom Action="DandiRegisterContextMenu" After="InstallFiles">NOT Installed AND NOT WIX_UPGRADE_DETECTED</Custom>
+      <Custom Action="DandiUnregisterContextMenu" Before="RemoveFiles">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
+    </InstallExecuteSequence>
+  </Fragment>
+</Wix>

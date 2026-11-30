@@ -92,54 +92,44 @@ All commands also support `--json` for scripting and automation.
 
 The Tauri v2 desktop app (`apps/desktop`) is a thin shell over `dandi-core` with drag-and-drop inspect/pack, a ZIP (Max Compatibility) / 7z (High Compression + AES-256) format picker, split volumes (10 / 25 / 100 MB or custom), live encoding switching, Smart/Direct/Wrap extraction, overwrite guard, expandable extraction warnings, and cancellation.
 
-### macOS Finder Quick Actions
+### Right-click menu
 
-Install two headless Quick Actions (`Compress with Dandi` and `Extract with Dandi`) into `~/Library/Services/` — runs silently without popping the main window and works on local folders, iCloud Drive, and external drives.
+The installers set it up for you; nothing to run by hand.
 
-From the installed `Dandi.app` (no repository clone required):
+- **Windows**: the `-setup.exe` (per-user) and `.msi` installers add Explorer entries under `HKCU` — no Administrator prompt, no Win10/Win11 duplication — and uninstalling removes every key they added.
+- **macOS**: the first launch of `Dandi.app` adds Finder Quick Actions to `~/Library/Services/` (Finder → right-click → Quick Actions). They run in the background without opening the main window and work on local folders, iCloud Drive, and external drives. If you start Dandi straight from Downloads, macOS runs it from a temporary copy, so registration waits until you move it to Applications.
+- **On / off**: the gear button in the top bar → **Right-click menu**. The switch shows what is actually registered. Turning it off is remembered across launches, reinstalls, and updates.
+
+| Language | Files & folders | Archives |
+| --- | --- | --- |
+| English | Compress with Dandi | Extract with Dandi · Open with Dandi |
+| 한국어 | 단디로 압축 | 단디로 압축 풀기 · 단디로 열기 |
+| 日本語 | Dandiで圧縮 | Dandiで展開 · Dandiで開く |
+
+Labels follow Dandi's display language, set with the gear button → **Language** (default **System**: the OS language, or English when the OS language is not supported). Archive entries cover `.zip`, `.z01`, `.7z`, `.rar`, `.001`, `.tar`, `.tgz`, `.gz`, `.zst`, `.bz2`, `.xz`, `.tzst`, `.tbz2`, and `.txz`.
+
+Windows notes:
+- On Windows 11 the entries are under **Show more options** (Shift+F10). The top-level Windows 11 menu needs a signed app package, which unsigned builds cannot provide.
+- Extract / Open work on up to 100 selected archives. Compress makes one archive per selected item, and Windows hides it when more than 15 items are selected.
+- The `.msi` installs for all users, but it can only add and remove the menu for the account that runs the installer.
+
+### Manual scripts
+
+For the standalone CLI archives, or to re-register by hand:
 
 ```bash
+# macOS — from Dandi.app, an extracted dandi-v*-macos-arm64.tar.gz, or a git checkout
 /Applications/Dandi.app/Contents/Resources/packaging/macos/install-quick-actions.sh
-# Optional flags: --dandi-bin /path/to/dandi --dry-run
-
-# Remove cleanly
+# Optional flags: --lang en|ko|ja --dandi-bin /path/to/dandi --dry-run
 /Applications/Dandi.app/Contents/Resources/packaging/macos/uninstall-quick-actions.sh
 ```
 
-From an extracted standalone CLI archive (`dandi-v*-macos-arm64.tar.gz`) or a local git checkout:
-
-```bash
-./packaging/macos/install-quick-actions.sh
-./packaging/macos/uninstall-quick-actions.sh
-```
-
-### Windows Explorer Context Menu
-
-Register per-user `HKCU` right-click entries (no Administrator UAC required, no Win10/Win11 duplication).
-
-From the installed desktop app (no repository clone required):
-
 ```powershell
-# Installed via -setup.exe (NSIS, default per-user install)
+# Windows — use $env:ProgramFiles\Dandi for .msi installs, or .\packaging\windows in a CLI archive / checkout
 powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Dandi\packaging\windows\install-context-menu.ps1"
-
-# Installed via .msi (per-machine install)
-powershell -ExecutionPolicy Bypass -File "$env:ProgramFiles\Dandi\packaging\windows\install-context-menu.ps1"
-
-# Optional flags: -DandiBin C:\path\to\dandi.exe -DesktopBin C:\path\to\dandi-desktop.exe -DryRun
-
-# Remove cleanly (use $env:ProgramFiles for .msi installs)
+# Optional flags: -Language en|ko|ja -DandiBin C:\path\to\dandi.exe -DesktopBin C:\path\to\dandi-desktop.exe -DryRun
 powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Dandi\packaging\windows\uninstall-context-menu.ps1"
 ```
-
-From an extracted standalone CLI archive (`dandi-v*-windows-x64.zip`) or a local git checkout:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\packaging\windows\install-context-menu.ps1
-powershell -ExecutionPolicy Bypass -File .\packaging\windows\uninstall-context-menu.ps1
-```
-
-This adds **Compress with Dandi (Clean ZIP)** for files/folders and **Extract with Dandi (Smart)** + **Open in Dandi** for `.zip`, `.z01`, `.7z`, `.rar`, `.001`, `.tar`, `.tgz`, `.gz`, `.zst`, `.bz2`, `.xz`, `.tzst`, `.tbz2`, and `.txz`.
 
 ---
 

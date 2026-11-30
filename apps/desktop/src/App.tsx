@@ -5,6 +5,7 @@ import { Loader2, Upload } from "lucide-react";
 import {
   cancelOperation,
   classifyDroppedPaths,
+  contextMenuStatus,
   defaultOutputPath,
   fixArchiveEncoding,
   inspectArchive,
@@ -16,6 +17,8 @@ import {
   pickPackFolders,
   pickSaveArchivePath,
   revealInFileManager,
+  setContextMenuEnabled,
+  syncContextMenu,
   takePendingOpenPaths,
   toCommandError,
   unpackArchive,
@@ -28,7 +31,7 @@ import { buildPackRequest, defaultPackDraft, withArchiveExtension } from "./lib/
 import { PasswordModal } from "./components/PasswordModal";
 import { ProgressModal } from "./components/ProgressModal";
 import { TopBar } from "./components/TopBar";
-import { DICTIONARIES, detectSystemLocale } from "./i18n";
+import { DICTIONARIES, parseLocalePreference, resolveLocale } from "./i18n";
 import { formatBytes } from "./lib/format";
 import {
   desktopReducer,
@@ -36,19 +39,23 @@ import {
   type BannerNotice,
 } from "./lib/state";
 import { buildErrorNotice, buildUnpackNotice } from "./lib/warnings";
-import type { EncodingOption, ErrorKind, Locale, ThemePreference } from "./types";
+import type {
+  ContextMenuStatus,
+  EncodingOption,
+  ErrorKind,
+  LocalePreference,
+  ThemePreference,
+} from "./types";
 
 const STORAGE_LOCALE = "dandi.locale";
 const STORAGE_THEME = "dandi.theme";
 
-function loadStoredLocale(): Locale {
+function loadStoredLocalePreference(): LocalePreference {
   try {
-    const saved = window.localStorage.getItem(STORAGE_LOCALE);
-    if (saved === "ko" || saved === "en" || saved === "ja") return saved;
+    return parseLocalePreference(window.localStorage.getItem(STORAGE_LOCALE));
   } catch {
-    // ignore storage errors
+    return "system";
   }
-  return detectSystemLocale();
 }
 
 function loadStoredTheme(): ThemePreference {
@@ -67,10 +74,15 @@ function nextOpId(prefix: string): string {
 
 export default function App() {
   const [state, dispatch] = useReducer(desktopReducer, INITIAL_DESKTOP_STATE);
-  const [locale, setLocale] = useState<Locale>(loadStoredLocale);
+  const [localePref, setLocalePref] = useState<LocalePreference>(loadStoredLocalePreference);
+  const [systemLang, setSystemLang] = useState(() => navigator.language);
+  const locale = resolveLocale(localePref, systemLang);
   const [theme, setTheme] = useState<ThemePreference>(loadStoredTheme);
   const [encodings, setEncodings] = useState<EncodingOption[]>([]);
   const [dragActive, setDragActive] = useState(false);
+  const [contextMenu, setContextMenu] = useState<ContextMenuStatus | null>(null);
+  const [contextMenuBusy, setContextMenuBusy] = useState(false);
+  const [contextMenuError, setContextMenuError] = useState<string | null>(null);
 
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -96,11 +108,54 @@ export default function App() {
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(STORAGE_LOCALE, locale);
+      window.localStorage.setItem(STORAGE_LOCALE, localePref);
     } catch {
       // ignore
     }
+  }, [localePref]);
+
+  useEffect(() => {
+    const onLanguageChange = () => setSystemLang(navigator.language);
+    window.addEventListener("languagechange", onLanguageChange);
+    return () => window.removeEventListener("languagechange", onLanguageChange);
+  }, []);
+
+  // First-run right-click menu registration, and relabelling when the language changes.
+  useEffect(() => {
+    let cancelled = false;
+    syncContextMenu(locale)
+      .catch((err) => {
+        console.warn("right-click menu sync failed", err);
+        return contextMenuStatus();
+      })
+      .then((status) => {
+        if (!cancelled) setContextMenu(status);
+      })
+      .catch(() => {
+        // status unavailable: the settings menu stays hidden
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [locale]);
+
+  const handleToggleContextMenu = useCallback(
+    async (enabled: boolean) => {
+      setContextMenuBusy(true);
+      setContextMenuError(null);
+      try {
+        setContextMenu(await setContextMenuEnabled(enabled, locale));
+      } catch (err) {
+        setContextMenuError(toCommandError(err).message);
+        contextMenuStatus()
+          .then(setContextMenu)
+          .catch(() => {});
+      } finally {
+        setContextMenuBusy(false);
+      }
+    },
+    [locale]
+  );
 
   // Load supported encodings from dandi-core once at startup.
   useEffect(() => {
@@ -565,14 +620,18 @@ export default function App() {
       <TopBar
         t={t}
         archivePath={state.archivePath}
-        locale={locale}
+        localePref={localePref}
         theme={theme}
         busy={busy}
         onBackHome={() => dispatch({ type: "close_archive" })}
         onOpenArchive={handleOpenArchiveDialog}
         onCreateZip={handleCreateZipDialog}
-        onLocaleChange={setLocale}
+        onLocalePrefChange={setLocalePref}
         onCycleTheme={cycleTheme}
+        contextMenu={contextMenu}
+        contextMenuBusy={contextMenuBusy}
+        contextMenuError={contextMenuError}
+        onToggleContextMenu={handleToggleContextMenu}
       />
 
       {/* Structured notification / warning / error banner */}

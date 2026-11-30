@@ -192,3 +192,11 @@ export interface UnpackRequestOptions {
 
 export type ThemePreference = "system" | "light" | "dark";
 export type Locale = "ko" | "en" | "ja";
+
+/** Saved language choice; "system" follows the OS language on every launch. */
+export type LocalePreference = "system" | Locale;
+
+export interface ContextMenuStatus {
+  platform: "windows" | "macos" | "unsupported";
+  registered: boolean;
+}

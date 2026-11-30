@@ -855,6 +855,7 @@ dependencies = [
  "tauri-plugin-opener",
  "tauri-plugin-single-instance",
  "tempfile",
+ "winreg",
 ]
 
 [[package]]

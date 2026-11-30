@@ -9,18 +9,23 @@ shopt -u patsub_replacement 2>/dev/null || true
 
 DRY_RUN=0
 DANDI_BIN_ARG=""
-SERVICES_DIR="${HOME}/Library/Services"
+MENU_LANG=""
+DEFAULT_SERVICES_DIR="${HOME}/Library/Services"
+SERVICES_DIR="$DEFAULT_SERVICES_DIR"
+APP_BUNDLE_ID="com.itp-adieum.dandi"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 usage() {
   cat <<'EOF'
 Usage: install-quick-actions.sh [OPTIONS]
 
-Install macOS Finder Quick Actions ("Compress with Dandi" and "Extract with Dandi")
-into ~/Library/Services/.
+Install macOS Finder Quick Actions ("Compress with Dandi", "Extract with Dandi" and,
+when Dandi.app is installed, "Open with Dandi") into ~/Library/Services/.
+Re-running replaces any earlier Dandi Quick Actions, including other languages.
 
 Options:
   --dandi-bin <path>     Explicit path to the `dandi` CLI binary
+  --lang <en|ko|ja>      Menu label language (default: first macOS preferred language)
   --services-dir <dir>   Target Services directory (default: ~/Library/Services)
   --dry-run              Print planned actions without writing files
   -h, --help             Show this help message
@@ -35,6 +40,14 @@ while [[ $# -gt 0 ]]; do
         exit 1
       fi
       DANDI_BIN_ARG="$2"
+      shift 2
+      ;;
+    --lang)
+      if [[ $# -lt 2 ]]; then
+        echo "error: --lang requires en, ko, or ja" >&2
+        exit 1
+      fi
+      MENU_LANG="$2"
       shift 2
       ;;
     --services-dir)
@@ -61,6 +74,12 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+# Set only when this script runs from inside an app bundle (Contents/Resources/packaging/macos).
+BUNDLE_APP_DIR=""
+if [[ "$SCRIPT_DIR" == *.app/Contents/Resources/packaging/macos ]]; then
+  BUNDLE_APP_DIR="${SCRIPT_DIR%/Contents/Resources/packaging/macos}"
+fi
+
 resolve_dandi_bin() {
   if [[ -n "$DANDI_BIN_ARG" ]]; then
     printf '%s\n' "$DANDI_BIN_ARG"
@@ -68,16 +87,17 @@ resolve_dandi_bin() {
   fi
 
   local candidate resolved_dir
-  # Prefer the bundled CLI sibling when executed from inside Dandi.app or an extracted CLI archive.
-  for candidate in \
-    "${SCRIPT_DIR}/../../../MacOS/dandi" \
-    "${SCRIPT_DIR}/../../dandi"; do
-    if [[ -f "$candidate" && -x "$candidate" ]]; then
-      resolved_dir="$(cd "$(dirname "$candidate")" && pwd)"
-      printf '%s/%s\n' "$resolved_dir" "$(basename "$candidate")"
-      return 0
-    fi
-  done
+  if [[ -n "$BUNDLE_APP_DIR" ]]; then
+    candidate="${BUNDLE_APP_DIR}/Contents/MacOS/dandi"
+  else
+    # Extracted CLI archive layout: <root>/dandi + <root>/packaging/macos/<this script>.
+    candidate="${SCRIPT_DIR}/../../dandi"
+  fi
+  if [[ -f "$candidate" && -x "$candidate" ]]; then
+    resolved_dir="$(cd "$(dirname "$candidate")" && pwd)"
+    printf '%s/%s\n' "$resolved_dir" "$(basename "$candidate")"
+    return 0
+  fi
 
   if command -v dandi >/dev/null 2>&1; then
     command -v dandi
@@ -97,6 +117,29 @@ resolve_dandi_bin() {
   done
 
   printf '%s\n' "/Applications/Dandi.app/Contents/MacOS/dandi"
+}
+
+resolve_menu_lang() {
+  local raw="$MENU_LANG"
+  if [[ -z "$raw" ]]; then
+    # `defaults` prints a plist array, "(" then one quoted entry per line; take the first.
+    raw="$(/usr/bin/defaults read -g AppleLanguages 2>/dev/null | sed -n '2p' | tr -d ' ",' || true)"
+  fi
+  case "$raw" in
+    ko*) printf 'ko\n' ;;
+    ja*) printf 'ja\n' ;;
+    *)
+      if [[ -n "$MENU_LANG" && "$MENU_LANG" != en ]]; then
+        echo "error: --lang must be en, ko, or ja (got '$MENU_LANG')" >&2
+        return 1
+      fi
+      printf 'en\n'
+      ;;
+  esac
+}
+
+dandi_app_installed() {
+  [[ -n "$BUNDLE_APP_DIR" || -d "/Applications/Dandi.app" || -d "${HOME}/Applications/Dandi.app" ]]
 }
 
 xml_escape() {
@@ -121,10 +164,45 @@ fi
 
 DANDI_BIN_QUOTED="$(bash_single_quote "$DANDI_BIN")"
 
-COMPRESS_NAME="Compress with Dandi"
-EXTRACT_NAME="Extract with Dandi"
+ARCHIVE_UTIS=(
+  "public.archive"
+  "public.zip-archive"
+  "org.gnu.gnu-zip-archive"
+  "public.tar-archive"
+  "org.gnu.gnu-tar-archive"
+  "public.bzip2-archive"
+  "org.tukaani.xz-archive"
+  "org.7-zip.7-zip-archive"
+  "com.rarlab.rar-archive"
+  "com.facebook.zstd-archive"
+  "public.zstd-archive"
+)
+
+LANG_CODE="$(resolve_menu_lang)"
+case "$LANG_CODE" in
+  ko)
+    COMPRESS_NAME="단디로 압축"
+    EXTRACT_NAME="단디로 압축 풀기"
+    OPEN_NAME="단디로 열기"
+    ;;
+  ja)
+    COMPRESS_NAME="Dandiで圧縮"
+    EXTRACT_NAME="Dandiで展開"
+    OPEN_NAME="Dandiで開く"
+    ;;
+  *)
+    COMPRESS_NAME="Compress with Dandi"
+    EXTRACT_NAME="Extract with Dandi"
+    OPEN_NAME="Open with Dandi"
+    ;;
+esac
 COMPRESS_WORKFLOW="${SERVICES_DIR}/${COMPRESS_NAME}.workflow"
 EXTRACT_WORKFLOW="${SERVICES_DIR}/${EXTRACT_NAME}.workflow"
+OPEN_WORKFLOW="${SERVICES_DIR}/${OPEN_NAME}.workflow"
+INSTALL_OPEN=0
+if dandi_app_installed; then
+  INSTALL_OPEN=1
+fi
 
 COMMON_HELPER=$(cat <<EOF
 set -euo pipefail
@@ -243,10 +321,13 @@ fi
 EOF
 )
 
+# The DandiQuickAction key lets the desktop app and uninstall-quick-actions.sh find these
+# workflows whatever language their folder name is in.
 write_info_plist() {
   local target_file="$1"
   local menu_title="$2"
-  shift 2
+  local action_id="$3"
+  shift 3
   local uti_xml=""
   local uti
   for uti in "$@"; do
@@ -259,6 +340,8 @@ write_info_plist() {
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+  <key>DandiQuickAction</key>
+  <string>${action_id}</string>
   <key>NSServices</key>
   <array>
     <dict>
@@ -523,11 +606,33 @@ write_document_wflow() {
 EOF
 }
 
+OPEN_SCRIPT=$(cat <<EOF
+set -euo pipefail
+if [[ \$# -eq 0 ]]; then
+  exit 0
+fi
+if ! /usr/bin/open -b $(bash_single_quote "$APP_BUNDLE_ID") -- "\$@"; then
+  /usr/bin/osascript -e 'display notification "Dandi.app could not be opened." with title "Dandi"' || true
+  exit 1
+fi
+EOF
+)
+
 if [[ "$DRY_RUN" -eq 1 ]]; then
   echo "[dry-run] Would use dandi binary: ${DANDI_BIN}"
+  echo "[dry-run] Menu language: ${LANG_CODE}"
   echo "[dry-run] Would install: ${COMPRESS_WORKFLOW}"
   echo "[dry-run] Would install: ${EXTRACT_WORKFLOW}"
+  if [[ "$INSTALL_OPEN" -eq 1 ]]; then
+    echo "[dry-run] Would install: ${OPEN_WORKFLOW}"
+  fi
   exit 0
+fi
+
+# Drop earlier Dandi Quick Actions first so a language switch never leaves duplicates.
+UNINSTALLER="${SCRIPT_DIR}/uninstall-quick-actions.sh"
+if [[ -f "$UNINSTALLER" ]]; then
+  /bin/bash "$UNINSTALLER" --services-dir "$SERVICES_DIR" --no-refresh >/dev/null
 fi
 
 mkdir -p "${COMPRESS_WORKFLOW}/Contents" "${EXTRACT_WORKFLOW}/Contents"
@@ -535,6 +640,7 @@ mkdir -p "${COMPRESS_WORKFLOW}/Contents" "${EXTRACT_WORKFLOW}/Contents"
 write_info_plist \
   "${COMPRESS_WORKFLOW}/Contents/Info.plist" \
   "${COMPRESS_NAME}" \
+  "compress" \
   "public.item"
 
 write_document_wflow \
@@ -547,17 +653,8 @@ write_document_wflow \
 write_info_plist \
   "${EXTRACT_WORKFLOW}/Contents/Info.plist" \
   "${EXTRACT_NAME}" \
-  "public.archive" \
-  "public.zip-archive" \
-  "org.gnu.gnu-zip-archive" \
-  "public.tar-archive" \
-  "org.gnu.gnu-tar-archive" \
-  "public.bzip2-archive" \
-  "org.tukaani.xz-archive" \
-  "org.7-zip.7-zip-archive" \
-  "com.rarlab.rar-archive" \
-  "com.facebook.zstd-archive" \
-  "public.zstd-archive"
+  "extract" \
+  "${ARCHIVE_UTIS[@]}"
 
 write_document_wflow \
   "${EXTRACT_WORKFLOW}/Contents/document.wflow" \
@@ -566,12 +663,67 @@ write_document_wflow \
   "A1D4D102-7F3E-4C2B-9A11-000000000003" \
   "${EXTRACT_SCRIPT}"
 
-if [[ -x "/System/Library/CoreServices/pbs" ]]; then
-  /System/Library/CoreServices/pbs -update >/dev/null 2>&1 || true
+if [[ "$INSTALL_OPEN" -eq 1 ]]; then
+  mkdir -p "${OPEN_WORKFLOW}/Contents"
+  write_info_plist \
+    "${OPEN_WORKFLOW}/Contents/Info.plist" \
+    "${OPEN_NAME}" \
+    "open" \
+    "${ARCHIVE_UTIS[@]}"
+  write_document_wflow \
+    "${OPEN_WORKFLOW}/Contents/document.wflow" \
+    "A1D4D103-7F3E-4C2B-9A11-000000000001" \
+    "A1D4D103-7F3E-4C2B-9A11-000000000002" \
+    "A1D4D103-7F3E-4C2B-9A11-000000000003" \
+    "${OPEN_SCRIPT}"
 fi
 
-echo "Installed Dandi Finder Quick Actions:"
+# Workflows copied into ~/Library/Services are registered but start disabled on recent
+# macOS (Finder shows only "Customize…" under Quick Actions) until the Services status
+# preference enables them, which is what the Extensions settings pane writes.
+enable_quick_actions() {
+  local plist="" name key
+  plist="$(mktemp -t dandi-pbs)" || return 0
+  if ! /usr/bin/defaults export pbs "$plist" 2>/dev/null; then
+    printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' \
+      '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
+      '<plist version="1.0"><dict/></plist>' >"$plist"
+  fi
+  /usr/libexec/PlistBuddy -c "Add :NSServicesStatus dict" "$plist" >/dev/null 2>&1 || true
+  for name in "$@"; do
+    key=":NSServicesStatus:(null) - ${name} - runWorkflowAsService"
+    /usr/libexec/PlistBuddy -c "Delete '${key}'" "$plist" >/dev/null 2>&1 || true
+    /usr/libexec/PlistBuddy \
+      -c "Add '${key}' dict" \
+      -c "Add '${key}:enabled_context_menu' bool true" \
+      -c "Add '${key}:enabled_services_menu' bool true" \
+      -c "Add '${key}:presentation_modes' dict" \
+      -c "Add '${key}:presentation_modes:ContextMenu' bool true" \
+      -c "Add '${key}:presentation_modes:ServicesMenu' bool true" \
+      "$plist" >/dev/null || true
+  done
+  /usr/bin/defaults import pbs "$plist" || true
+  rm -f "$plist"
+}
+
+# Only the real per-user Services folder is wired into Finder; skipping the preference
+# and cache refresh elsewhere keeps test runs from touching Finder's registrations.
+if [[ "$SERVICES_DIR" == "$DEFAULT_SERVICES_DIR" ]]; then
+  enabled_names=("$COMPRESS_NAME" "$EXTRACT_NAME")
+  if [[ "$INSTALL_OPEN" -eq 1 ]]; then
+    enabled_names+=("$OPEN_NAME")
+  fi
+  enable_quick_actions "${enabled_names[@]}"
+  if [[ -x "/System/Library/CoreServices/pbs" ]]; then
+    /System/Library/CoreServices/pbs -update >/dev/null 2>&1 || true
+  fi
+fi
+
+echo "Installed Dandi Finder Quick Actions (${LANG_CODE}):"
 echo "  - ${COMPRESS_WORKFLOW}"
 echo "  - ${EXTRACT_WORKFLOW}"
+if [[ "$INSTALL_OPEN" -eq 1 ]]; then
+  echo "  - ${OPEN_WORKFLOW}"
+fi
 echo "CLI binary: ${DANDI_BIN}"
-echo "Tip: Right-click files in Finder -> Quick Actions -> Compress/Extract with Dandi."
+echo "Tip: Right-click files in Finder -> Quick Actions."

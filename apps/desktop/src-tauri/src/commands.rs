@@ -11,10 +11,11 @@ use dandi_core::{
 };
 use serde::{Deserialize, Serialize};
 use tauri::ipc::Channel;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
 use crate::error::CommandError;
+use crate::shell_integration::{ContextMenuStatus, MenuLocale, ShellIntegration};
 use crate::state::AppState;
 
 static OP_SEQ: AtomicU64 = AtomicU64::new(1);
@@ -483,6 +484,67 @@ pub fn reveal_in_file_manager(path: String, app: AppHandle) -> Result<(), Comman
     app.opener()
         .reveal_item_in_dir(Path::new(&path))
         .map_err(|e| CommandError::internal(format!("failed to reveal path: {e}")))
+}
+
+fn shell_integration(app: &AppHandle) -> Result<ShellIntegration, CommandError> {
+    let resolver = app.path();
+    let resource_dir = resolver
+        .resource_dir()
+        .map_err(|e| CommandError::internal(format!("cannot resolve resource dir: {e}")))?;
+    let config_dir = resolver
+        .app_config_dir()
+        .map_err(|e| CommandError::internal(format!("cannot resolve config dir: {e}")))?;
+    Ok(ShellIntegration::for_app(&resource_dir, &config_dir))
+}
+
+/// Runs a right-click menu operation off the async runtime, one at a time: the startup
+/// sync and a toggle or language change could otherwise run the scripts concurrently.
+async fn with_shell_integration<T: Send + 'static>(
+    app: &AppHandle,
+    state: &AppState,
+    op: impl FnOnce(&ShellIntegration) -> Result<T, CommandError> + Send + 'static,
+) -> Result<T, CommandError> {
+    let shell = shell_integration(app)?;
+    let lock = state.shell_integration_lock();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _held = match lock.lock() {
+            Ok(g) => g,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        op(&shell)
+    })
+    .await
+    .map_err(|e| CommandError::internal(format!("background menu task failed: {e}")))?
+}
+
+#[tauri::command]
+pub async fn context_menu_status(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<ContextMenuStatus, CommandError> {
+    with_shell_integration(&app, &state, |shell| Ok(shell.status())).await
+}
+
+#[tauri::command]
+pub async fn context_menu_sync(
+    locale: MenuLocale,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<ContextMenuStatus, CommandError> {
+    with_shell_integration(&app, &state, move |shell| shell.sync(locale)).await
+}
+
+#[tauri::command]
+pub async fn context_menu_set_enabled(
+    enabled: bool,
+    locale: MenuLocale,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<ContextMenuStatus, CommandError> {
+    with_shell_integration(&app, &state, move |shell| {
+        shell.set_enabled(enabled, locale)
+    })
+    .await
 }
 
 #[cfg(test)]
