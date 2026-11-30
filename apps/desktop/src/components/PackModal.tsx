@@ -200,6 +200,14 @@ export function PackModal({
                 {t.browse}
               </button>
             </div>
+            <label className="mt-2 flex items-center gap-2" title={t.overwriteExistingHint}>
+              <input
+                type="checkbox"
+                checked={draft.overwrite}
+                onChange={(e) => onUpdate({ overwrite: e.target.checked })}
+              />
+              {t.overwriteExisting}
+            </label>
           </div>
 
           {/* Archive format */}

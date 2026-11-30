@@ -192,7 +192,7 @@ pub(crate) fn pack_archive_impl(
         password: normalize_password(options.password),
         split_size_bytes,
         split_style: options.split_style.unwrap_or_default(),
-        overwrite: options.overwrite.unwrap_or(true),
+        overwrite: options.overwrite.unwrap_or(false),
         cancel,
     };
     pack(inputs, output_zip, &opts, observer).map_err(CommandError::from)
