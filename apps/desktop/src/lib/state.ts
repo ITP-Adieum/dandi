@@ -52,6 +52,7 @@ export interface PackDraftState {
   format: PackFormat;
   compressionLevel: number;
   excludeOsJunk: boolean;
+  overwrite: boolean;
   password: string;
   splitPreset: SplitPreset;
   splitCustomMb: string;

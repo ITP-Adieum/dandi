@@ -84,6 +84,10 @@ enum Commands {
         #[arg(short, long)]
         output: PathBuf,
 
+        /// Fail if the output archive already exists
+        #[arg(long)]
+        no_overwrite: bool,
+
         /// Archive format
         #[arg(short, long, value_enum, default_value_t = CliPackFormat::Zip)]
         format: CliPackFormat,
@@ -224,6 +228,7 @@ fn run(cli: Cli) -> Result<(), DandiError> {
         Commands::Pack {
             inputs,
             output,
+            no_overwrite,
             format,
             level,
             password,
@@ -239,7 +244,7 @@ fn run(cli: Cli) -> Result<(), DandiError> {
                 password,
                 split_size_bytes,
                 split_style: split_style.into(),
-                overwrite: true,
+                overwrite: !no_overwrite,
                 ..PackOptions::default()
             };
             let report = pack(&inputs, &output, &opts, &observer)?;

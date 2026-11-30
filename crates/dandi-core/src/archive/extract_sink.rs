@@ -61,6 +61,7 @@ impl Drop for DirCleanupGuard {
 pub(crate) struct StagedFileHandle {
     out_path: PathBuf,
     fs_out: PathBuf,
+    staged: Option<tempfile::TempPath>,
     resolved_norm: String,
     eff_norm: String,
     writer: Option<BufWriter<fs::File>>,
@@ -73,8 +74,8 @@ pub(crate) struct StagedFileHandle {
 
 impl Drop for StagedFileHandle {
     fn drop(&mut self) {
-        if !self.finalized {
-            self.writer = None;
+        self.writer = None;
+        if !self.finalized && self.staged.is_none() {
             let _ = fs::remove_file(&self.fs_out);
         }
     }
@@ -118,6 +119,7 @@ impl ExtractionSink {
         budget: SafetyBudget,
         zone_data: Option<Vec<u8>>,
     ) -> Result<Self> {
+        reject_disk_link(&plan.extract_root)?;
         fs::create_dir_all(to_fs_path(&plan.extract_root))
             .map_err(|e| DandiError::io(&plan.extract_root, e))?;
         let dir_guard = DirCleanupGuard::new(plan.cleanup_root);
@@ -290,32 +292,29 @@ impl ExtractionSink {
         }
 
         let fs_out = to_fs_path(&out_path);
-        let out_file = if self.overwrite {
-            OpenOptions::new()
-                .write(true)
-                .create(true)
-                .truncate(true)
-                .open(&fs_out)
-                .map_err(|e| DandiError::io(&out_path, e))?
-        } else {
-            OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&fs_out)
-                .map_err(|e| {
-                    if e.kind() == io::ErrorKind::AlreadyExists {
-                        DandiError::AlreadyExists {
-                            path: out_path.clone(),
-                        }
-                    } else {
-                        DandiError::io(&out_path, e)
-                    }
-                })?
+        let (out_file, staged) = match OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&fs_out)
+        {
+            Ok(file) => (file, None),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists && self.overwrite => {
+                let parent = fs_out.parent().unwrap_or_else(|| Path::new("."));
+                let tmp = tempfile::NamedTempFile::new_in(parent)
+                    .map_err(|e| DandiError::io(&out_path, e))?;
+                let (file, path) = tmp.into_parts();
+                (file, Some(path))
+            }
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+                return Err(DandiError::AlreadyExists { path: out_path });
+            }
+            Err(e) => return Err(DandiError::io(&out_path, e)),
         };
 
         Ok(Some(StagedFileHandle {
             out_path,
             fs_out,
+            staged,
             resolved_norm: resolved.normalized().to_string(),
             eff_norm: eff.normalized().to_string(),
             writer: Some(BufWriter::with_capacity(STREAM_BUF_SIZE, out_file)),
@@ -355,6 +354,13 @@ impl ExtractionSink {
             writer
                 .flush()
                 .map_err(|e| DandiError::io(&handle.out_path, e))?;
+        }
+        if let Some(staged) = handle.staged.take() {
+            // The destination still belongs to the caller if the rename fails.
+            handle.finalized = true;
+            staged
+                .persist(&handle.fs_out)
+                .map_err(|e| DandiError::io(&handle.out_path, e.error))?;
         }
         handle.finalized = true;
 
@@ -460,26 +466,34 @@ impl ExtractionSink {
                 fs::create_dir_all(to_fs_path(parent)).map_err(|e| DandiError::io(parent, e))?;
             }
 
-            if let Ok(meta) = fs::symlink_metadata(&fs_link) {
+            let staging = if fs::symlink_metadata(&fs_link).is_ok() {
                 if !self.overwrite {
                     return Err(DandiError::AlreadyExists { path: abs_link });
                 }
-                if meta.is_dir() && !meta.file_type().is_symlink() {
-                    fs::remove_dir_all(&fs_link).map_err(|e| DandiError::io(&abs_link, e))?;
-                } else if let Err(e) = fs::remove_file(&fs_link) {
-                    // On Windows, a directory symlink must be removed via `remove_dir`.
-                    if fs::remove_dir(&fs_link).is_err() {
-                        return Err(DandiError::io(&abs_link, e));
-                    }
-                }
-            }
-
+                Some(
+                    tempfile::tempdir_in(fs_link.parent().unwrap_or_else(|| Path::new(".")))
+                        .map_err(|e| DandiError::io(&abs_link, e))?,
+                )
+            } else {
+                None
+            };
+            let new_link = staging.as_ref().map(|dir| dir.path().join("link"));
             let target_resolved =
                 validate_symlink_target(&self.extract_root, &sym.link_rel, &sym.target)?;
+            for step in resolve_symlink_steps(&sym.link_rel, &sym.target)?.1 {
+                reject_disk_link(&self.extract_root.join(step))?;
+            }
             let target_is_dir = to_fs_path(&target_resolved).is_dir();
 
-            match create_relative_symlink(&abs_link, &sym.target, target_is_dir) {
+            match create_relative_symlink(
+                new_link.as_deref().unwrap_or(&abs_link),
+                &sym.target,
+                target_is_dir,
+            ) {
                 Ok(SymlinkOutcome::Created) => {
+                    if let Some(new_link) = new_link {
+                        fs::rename(new_link, &fs_link).map_err(|e| DandiError::io(&abs_link, e))?;
+                    }
                     if let Some(ts) = sym.mtime {
                         if let Err(e) = set_mtime(&abs_link, ts, true) {
                             self.warnings.push(UnpackWarning::MtimeApplyFailed {
@@ -584,17 +598,23 @@ fn ensure_no_symlink_ancestors(root: &Path, rel: &Path) -> Result<()> {
     let mut current = root.to_path_buf();
     for comp in rel.components() {
         current.push(comp);
-        let fs_cur = to_fs_path(&current);
-        if let Ok(meta) = fs::symlink_metadata(&fs_cur) {
-            if meta.file_type().is_symlink() {
-                return Err(DandiError::UnsafeSymlink {
-                    path: rel.to_string_lossy().into_owned(),
-                    target: current.display().to_string(),
-                    reason: "refusing to traverse or overwrite existing symlink during extraction"
-                        .to_string(),
-                });
-            }
+        reject_disk_link(&current)?;
+    }
+    Ok(())
+}
+
+fn reject_disk_link(path: &Path) -> Result<()> {
+    match fs::symlink_metadata(to_fs_path(path)) {
+        Ok(meta) if meta.file_type().is_symlink() => {
+            return Err(DandiError::UnsafeSymlink {
+                path: path.display().to_string(),
+                target: path.display().to_string(),
+                reason: "existing filesystem link in extraction path".to_string(),
+            });
         }
+        Ok(_) => {}
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+        Err(e) => return Err(DandiError::io(path, e)),
     }
     Ok(())
 }
@@ -649,9 +669,9 @@ fn check_symlink_chain_safe(
         }
     }
 
-    let (_resolved, traversed_lower) = resolve_symlink_steps(link_rel, target)?;
-    for step in traversed_lower {
-        if symlink_paths_lower.contains(&step) {
+    let (_resolved, traversed) = resolve_symlink_steps(link_rel, target)?;
+    for step in traversed {
+        if symlink_paths_lower.contains(&step.to_lowercase()) {
             return Err(DandiError::UnsafeSymlink {
                 path: link_norm,
                 target: target.to_string(),

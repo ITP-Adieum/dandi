@@ -42,6 +42,7 @@ export function defaultPackDraft(inputs: string[], suggestedZip: string): PackDr
     format: "zip",
     compressionLevel: 6,
     excludeOsJunk: true,
+    overwrite: false,
     password: "",
     splitPreset: "none",
     splitCustomMb: "",
@@ -60,6 +61,6 @@ export function buildPackRequest(draft: PackDraftState, opId: string): PackReque
     password: draft.password || undefined,
     split_size: split.sizeSpec ?? undefined,
     split_style: draft.format === "zip" ? "pkware_zip" : "numeric",
-    overwrite: true,
+    overwrite: draft.overwrite,
   };
 }

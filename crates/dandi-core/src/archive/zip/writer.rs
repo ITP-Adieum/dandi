@@ -142,16 +142,18 @@ pub(crate) fn create_sibling_temp_path(dest: &Path, ext: &str) -> PathBuf {
 pub(crate) fn commit_temp_file(tmp: &Path, dst: &Path, overwrite: bool) -> Result<()> {
     let fs_tmp = to_fs_path(tmp);
     let fs_dst = to_fs_path(dst);
-    if fs_dst.exists() {
-        if !overwrite {
-            return Err(DandiError::AlreadyExists {
-                path: dst.to_path_buf(),
-            });
-        }
-        #[cfg(windows)]
-        {
-            fs::remove_file(&fs_dst).map_err(|e| DandiError::io(dst, e))?;
-        }
+    if !overwrite {
+        let staged =
+            tempfile::TempPath::try_from_path(&fs_tmp).map_err(|e| DandiError::io(tmp, e))?;
+        return staged.persist_noclobber(&fs_dst).map_err(|e| {
+            if e.error.kind() == std::io::ErrorKind::AlreadyExists {
+                DandiError::AlreadyExists {
+                    path: dst.to_owned(),
+                }
+            } else {
+                DandiError::io(dst, e.error)
+            }
+        });
     }
     fs::rename(&fs_tmp, &fs_dst).map_err(|e| DandiError::io(dst, e))
 }

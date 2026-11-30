@@ -251,7 +251,7 @@ pub fn validate_symlink_target(dest_root: &Path, link_rel: &Path, target: &str) 
 }
 
 /// Lexically resolves a symlink target relative to `link_rel`'s parent directory, returning
-/// `(resolved_components, intermediate_prefixes_lower)` for symlink-chaining verification.
+/// `(resolved_components, intermediate_prefixes)` for symlink-chaining verification.
 pub(crate) fn resolve_symlink_steps(
     link_rel: &Path,
     target: &str,
@@ -288,13 +288,13 @@ pub(crate) fn resolve_symlink_steps(
     }
 
     let mut stack: Vec<String> = Vec::new();
-    let mut traversed_lower: Vec<String> = Vec::new();
+    let mut traversed: Vec<String> = Vec::new();
     if let Some(parent) = link_rel.parent() {
         for comp in parent.components() {
             match comp {
                 Component::Normal(s) => {
                     stack.push(s.to_string_lossy().into_owned());
-                    traversed_lower.push(stack.join("/").to_lowercase());
+                    traversed.push(stack.join("/"));
                 }
                 Component::CurDir => {}
                 Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
@@ -321,15 +321,23 @@ pub(crate) fn resolve_symlink_steps(
                 });
             }
             if !stack.is_empty() {
-                traversed_lower.push(stack.join("/").to_lowercase());
+                traversed.push(stack.join("/"));
             }
         } else {
+            #[cfg(windows)]
+            if seg.contains(':') {
+                return Err(DandiError::UnsafeSymlink {
+                    path: link_display,
+                    target: target.to_string(),
+                    reason: "drive or stream component in symlink target".to_string(),
+                });
+            }
             stack.push(seg.to_string());
-            traversed_lower.push(stack.join("/").to_lowercase());
+            traversed.push(stack.join("/"));
         }
     }
 
-    Ok((stack, traversed_lower))
+    Ok((stack, traversed))
 }
 
 fn resolve_symlink_lexical_components(link_rel: &Path, target: &str) -> Result<Vec<String>> {

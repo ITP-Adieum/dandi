@@ -20,6 +20,7 @@ rayon.workspace = true
 serde.workspace = true
 sevenz-rust2.workspace = true
 tar.workspace = true
+tempfile.workspace = true
 thiserror.workspace = true
 time.workspace = true
 unicode-normalization.workspace = true
@@ -32,4 +33,3 @@ proptest.workspace = true
 rars = { version = "0.13", default-features = false, features = ["encryption", "write"] }
 serde_json.workspace = true
 sha2.workspace = true
-tempfile.workspace = true

@@ -66,6 +66,7 @@ function Assert-Registered([string]$Locale, [string]$ExpectedCliPath) {
     }
     $command = Get-DefaultValue "$Classes\*\shell\DandiCompress\command"
     if (-not $command.Contains("`"$ExpectedCliPath`"")) { throw "compress command '$command' does not run '$ExpectedCliPath'" }
+    if (-not $command.Contains(" pack --no-overwrite ")) { throw "unsafe compress command: $command" }
     $model = (Get-Item -LiteralPath "$Classes\SystemFileAssociations\.zip\shell\DandiExtract").GetValue("MultiSelectModel")
     if ($model -ne "Player") { throw "extract MultiSelectModel '$model' (expected Player)" }
     Write-Output "  registered: '$label' -> $command"

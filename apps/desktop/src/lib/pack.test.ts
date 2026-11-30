@@ -51,7 +51,7 @@ describe("buildPackRequest", () => {
       password: undefined,
       split_size: undefined,
       split_style: "pkware_zip",
-      overwrite: true,
+      overwrite: false,
     });
   });
 
@@ -60,12 +60,14 @@ describe("buildPackRequest", () => {
       ...defaultPackDraft(["/tmp/a"], "/tmp/a.7z"),
       format: "seven_z" as const,
       password: "단디-7z!2026",
+      overwrite: true,
       splitPreset: "25" as const,
     };
     const req = buildPackRequest(draft, "op-2");
     expect(req?.format).toBe("seven_z");
     expect(req?.split_size).toBe("25M");
     expect(req?.split_style).toBe("numeric");
+    expect(req?.overwrite).toBe(true);
     expect(req?.password).toBe("단디-7z!2026");
   });
 
