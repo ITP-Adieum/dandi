@@ -37,6 +37,12 @@ Before opening a PR, familiarize yourself with:
 cargo fmt --all --check
 cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml --check
 cargo clippy --workspace --all-targets -- -D warnings
+
+# Stage the `dandi` CLI sidecar binary before building, linting, or testing `src-tauri`
+# (Tauri v2 bundles `apps/desktop/src-tauri/binaries/dandi-<host-triple>[.exe]`, which is gitignored)
+node scripts/stage-cli-sidecar.mjs
+# (Equivalent shortcut: `pnpm --dir apps/desktop run stage:cli`)
+
 cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets -- -D warnings
 
 # Run Rust tests
@@ -48,6 +54,9 @@ pnpm --dir apps/desktop install --frozen-lockfile
 pnpm --dir apps/desktop exec tsc --noEmit
 pnpm --dir apps/desktop test
 pnpm --dir apps/desktop build
+
+# Build desktop installers locally (after staging the CLI sidecar above)
+pnpm --dir apps/desktop tauri build
 
 # Run the 100-point real-tool evaluation harness
 cargo run --release -p dandi-eval

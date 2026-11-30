@@ -52,12 +52,18 @@ function Resolve-SubKeyRoot {
 function Resolve-BinaryPath {
     param(
         [string]$ExplicitPath,
+        [string[]]$PreferredPaths,
         [string[]]$CommandNames,
         [string[]]$CandidatePaths,
         [string]$FallbackName
     )
     if (-not [string]::IsNullOrWhiteSpace($ExplicitPath)) {
         return $ExplicitPath
+    }
+    foreach ($preferred in $PreferredPaths) {
+        if (-not [string]::IsNullOrWhiteSpace($preferred) -and (Test-Path -LiteralPath $preferred -PathType Leaf)) {
+            return (Resolve-Path -LiteralPath $preferred).Path
+        }
     }
     foreach ($cmdName in $CommandNames) {
         $cmd = Get-Command -Name $cmdName -ErrorAction SilentlyContinue
@@ -66,7 +72,7 @@ function Resolve-BinaryPath {
         }
     }
     foreach ($candidate in $CandidatePaths) {
-        if (-not [string]::IsNullOrWhiteSpace($candidate) -and (Test-Path -LiteralPath $candidate)) {
+        if (-not [string]::IsNullOrWhiteSpace($candidate) -and (Test-Path -LiteralPath $candidate -PathType Leaf)) {
             return $candidate
         }
     }
@@ -122,19 +128,43 @@ $localAppData = [Environment]::GetFolderPath("LocalApplicationData")
 $programFiles = [Environment]::GetFolderPath("ProgramFiles")
 $userProfile  = [Environment]::GetFolderPath("UserProfile")
 
+$bundleRoot = ""
+if (-not [string]::IsNullOrWhiteSpace($PSScriptRoot)) {
+    $packagingDir = Split-Path -Parent $PSScriptRoot
+    if (-not [string]::IsNullOrWhiteSpace($packagingDir)) {
+        $bundleRoot = Split-Path -Parent $packagingDir
+    }
+}
+
+$preferredDandiPaths = if (-not [string]::IsNullOrWhiteSpace($bundleRoot)) {
+    @((Join-Path $bundleRoot "dandi.exe"))
+} else {
+    @()
+}
+$preferredDesktopPaths = if (-not [string]::IsNullOrWhiteSpace($bundleRoot)) {
+    @(
+        (Join-Path $bundleRoot "dandi-desktop.exe"),
+        (Join-Path $bundleRoot "Dandi.exe")
+    )
+} else {
+    @()
+}
+
 $resolvedDandi = Resolve-BinaryPath `
     -ExplicitPath $DandiBin `
+    -PreferredPaths $preferredDandiPaths `
     -CommandNames @("dandi.exe", "dandi") `
     -CandidatePaths @(
         (Join-Path $localAppData "Dandi\dandi.exe"),
         (Join-Path $localAppData "Programs\Dandi\dandi.exe"),
-        (Join-Path $userProfile ".cargo\bin\dandi.exe"),
-        (Join-Path $programFiles "Dandi\dandi.exe")
+        (Join-Path $programFiles "Dandi\dandi.exe"),
+        (Join-Path $userProfile ".cargo\bin\dandi.exe")
     ) `
     -FallbackName "dandi.exe"
 
 $resolvedDesktop = Resolve-BinaryPath `
     -ExplicitPath $DesktopBin `
+    -PreferredPaths $preferredDesktopPaths `
     -CommandNames @("dandi-desktop.exe", "Dandi.exe") `
     -CandidatePaths @(
         (Join-Path $localAppData "Dandi\dandi-desktop.exe"),
@@ -146,14 +176,14 @@ $resolvedDesktop = Resolve-BinaryPath `
     ) `
     -FallbackName "dandi-desktop.exe"
 
-$cliIcon = if (Test-Path -LiteralPath $resolvedDesktop) {
+$cliIcon = if (Test-Path -LiteralPath $resolvedDesktop -PathType Leaf) {
     "`"$resolvedDesktop`",0"
-} elseif (Test-Path -LiteralPath $resolvedDandi) {
+} elseif (Test-Path -LiteralPath $resolvedDandi -PathType Leaf) {
     "`"$resolvedDandi`",0"
 } else {
     ""
 }
-$desktopIcon = if (Test-Path -LiteralPath $resolvedDesktop) {
+$desktopIcon = if (Test-Path -LiteralPath $resolvedDesktop -PathType Leaf) {
     "`"$resolvedDesktop`",0"
 } else {
     $cliIcon

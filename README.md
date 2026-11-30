@@ -21,6 +21,21 @@ Sharing archives across macOS, Windows, and Linux still corrupts filenames and b
 
 ---
 
+## Download & Install
+
+Grab the latest pre-built desktop installers and CLI archives from **[GitHub Releases](https://github.com/ITP-Adieum/dandi/releases/latest)** (every release includes `SHA256SUMS.txt` and `LICENSE`):
+
+| Platform | Desktop App *(includes bundled `dandi` CLI & shell scripts)* | Standalone CLI |
+|---|---|---|
+| **macOS (Apple Silicon)** | `Dandi-v*-macos-arm64.dmg` (or `.app.tar.gz`) | `dandi-v*-macos-arm64.tar.gz` |
+| **Windows (x64)** | `Dandi-v*-windows-x64-setup.exe` (per-user) / `.msi` (per-machine) | `dandi-v*-windows-x64.zip` |
+| **Linux (x64)** | — | `dandi-v*-linux-x64.tar.gz` |
+| **From source (Cargo)** | See [`CONTRIBUTING.md`](CONTRIBUTING.md) | `cargo install --git https://github.com/ITP-Adieum/dandi dandi-cli` |
+
+> Pre-built v0.1.0 releases are currently unsigned — see [First-Launch Instructions (Unsigned Builds)](#first-launch-instructions-unsigned-builds) below.
+
+---
+
 ## Verified Scorecard & Performance
 
 Every change is graded by [`dandi-eval`](docs/EVAL_RUBRIC.md) against real native OS tools (macOS `ditto`/`unzip` and real Windows Explorer COM / `Expand-Archive`):
@@ -79,25 +94,48 @@ The Tauri v2 desktop app (`apps/desktop`) is a thin shell over `dandi-core` with
 
 ### macOS Finder Quick Actions
 
-Install two headless Quick Actions (`Compress with Dandi` and `Extract with Dandi`) into `~/Library/Services/` — runs silently without popping the main window and works on local folders, iCloud Drive, and external drives:
+Install two headless Quick Actions (`Compress with Dandi` and `Extract with Dandi`) into `~/Library/Services/` — runs silently without popping the main window and works on local folders, iCloud Drive, and external drives.
+
+From the installed `Dandi.app` (no repository clone required):
 
 ```bash
-./packaging/macos/install-quick-actions.sh
+/Applications/Dandi.app/Contents/Resources/packaging/macos/install-quick-actions.sh
 # Optional flags: --dandi-bin /path/to/dandi --dry-run
 
 # Remove cleanly
+/Applications/Dandi.app/Contents/Resources/packaging/macos/uninstall-quick-actions.sh
+```
+
+From an extracted standalone CLI archive (`dandi-v*-macos-arm64.tar.gz`) or a local git checkout:
+
+```bash
+./packaging/macos/install-quick-actions.sh
 ./packaging/macos/uninstall-quick-actions.sh
 ```
 
 ### Windows Explorer Context Menu
 
-Register per-user `HKCU` right-click entries (no Administrator UAC required, no Win10/Win11 duplication):
+Register per-user `HKCU` right-click entries (no Administrator UAC required, no Win10/Win11 duplication).
+
+From the installed desktop app (no repository clone required):
+
+```powershell
+# Installed via -setup.exe (NSIS, default per-user install)
+powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Dandi\packaging\windows\install-context-menu.ps1"
+
+# Installed via .msi (per-machine install)
+powershell -ExecutionPolicy Bypass -File "$env:ProgramFiles\Dandi\packaging\windows\install-context-menu.ps1"
+
+# Optional flags: -DandiBin C:\path\to\dandi.exe -DesktopBin C:\path\to\dandi-desktop.exe -DryRun
+
+# Remove cleanly (use $env:ProgramFiles for .msi installs)
+powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Dandi\packaging\windows\uninstall-context-menu.ps1"
+```
+
+From an extracted standalone CLI archive (`dandi-v*-windows-x64.zip`) or a local git checkout:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\packaging\windows\install-context-menu.ps1
-# Optional flags: -DandiBin C:\path\to\dandi.exe -DesktopBin C:\path\to\Dandi.exe -DryRun
-
-# Remove cleanly
 powershell -ExecutionPolicy Bypass -File .\packaging\windows\uninstall-context-menu.ps1
 ```
 
@@ -109,12 +147,14 @@ This adds **Compress with Dandi (Clean ZIP)** for files/folders and **Extract wi
 
 Pre-built releases may be unsigned while code-signing certificates are being provisioned:
 
-- **macOS**: After dragging `Dandi.app` to `/Applications`, clear the quarantine attribute if Gatekeeper warns about an unidentified developer:
-  ```bash
-  xattr -dr com.apple.quarantine /Applications/Dandi.app
-  # For the standalone CLI binary:
-  xattr -d com.apple.quarantine /path/to/dandi
-  ```
+- **macOS**: Drag `Dandi.app` to `/Applications`. If Gatekeeper warns about an unidentified developer, either:
+  1. Open **System Settings → Privacy & Security → Open Anyway**, or
+  2. Clear the quarantine attribute in Terminal:
+     ```bash
+     xattr -dr com.apple.quarantine /Applications/Dandi.app
+     # For the standalone CLI binary:
+     xattr -d com.apple.quarantine /path/to/dandi
+     ```
 - **Windows**: If Microsoft Defender SmartScreen displays *"Windows protected your PC"*, click **More info** → **Run anyway**. Always verify downloads against `SHA256SUMS.txt` on the release page.
 
 ---

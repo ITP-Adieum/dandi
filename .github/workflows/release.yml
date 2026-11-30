@@ -145,7 +145,22 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist-assets
-          tar -czf "dist-assets/dandi-${RELEASE_TAG}-macos-arm64.tar.gz" -C target/release dandi
+
+          rm -rf cli-stage-macos
+          mkdir -p cli-stage-macos/packaging/macos
+          cp target/release/dandi cli-stage-macos/dandi
+          chmod +x cli-stage-macos/dandi
+          cp LICENSE cli-stage-macos/LICENSE
+          cp packaging/macos/install-quick-actions.sh cli-stage-macos/packaging/macos/install-quick-actions.sh
+          cp packaging/macos/uninstall-quick-actions.sh cli-stage-macos/packaging/macos/uninstall-quick-actions.sh
+          chmod +x \
+            cli-stage-macos/packaging/macos/install-quick-actions.sh \
+            cli-stage-macos/packaging/macos/uninstall-quick-actions.sh
+          COPYFILE_DISABLE=1 tar -czf "dist-assets/dandi-${RELEASE_TAG}-macos-arm64.tar.gz" \
+            -C cli-stage-macos dandi LICENSE packaging
+          rm -rf cli-stage-macos
+
+          node scripts/stage-cli-sidecar.mjs --skip-build
 
           pnpm --dir apps/desktop install --frozen-lockfile
           pnpm --dir apps/desktop build
@@ -182,7 +197,10 @@ jobs:
             echo "error: expected .app bundle not found" >&2
             exit 1
           fi
-          tar -czf "dist-assets/Dandi-${RELEASE_TAG}-macos-arm64.app.tar.gz" \
+          test -x "$app_dir/Contents/MacOS/dandi"
+          test -f "$app_dir/Contents/Resources/LICENSE"
+          test -x "$app_dir/Contents/Resources/packaging/macos/install-quick-actions.sh"
+          COPYFILE_DISABLE=1 tar -czf "dist-assets/Dandi-${RELEASE_TAG}-macos-arm64.app.tar.gz" \
             -C "$(dirname "$app_dir")" "$(basename "$app_dir")"
 
           ls -lh dist-assets
@@ -198,48 +216,66 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           New-Item -ItemType Directory -Force -Path dist-assets | Out-Null
 
-          pnpm --dir apps/desktop install --frozen-lockfile
-          pnpm --dir apps/desktop build
-          cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets -- -D warnings
-          cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
-          pnpm --dir apps/desktop tauri build --bundles msi,nsis
+          $hasWindowsCert = -not [string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE)
+          $pfxPath = Join-Path $env:RUNNER_TEMP "dandi-codesign.pfx"
+          $signtool = $null
 
-          $msiFile = Get-ChildItem -Path "apps/desktop/src-tauri/target/release/bundle/msi" -Filter "*.msi" | Select-Object -First 1
-          $exeFile = Get-ChildItem -Path "apps/desktop/src-tauri/target/release/bundle/nsis" -Filter "*.exe" | Select-Object -First 1
-          if (-not $msiFile) { throw "Expected .msi installer not found" }
-          if (-not $exeFile) { throw "Expected NSIS .exe installer not found" }
-
-          $outMsi = "dist-assets/Dandi-$env:RELEASE_TAG-windows-x64.msi"
-          $outExe = "dist-assets/Dandi-$env:RELEASE_TAG-windows-x64-setup.exe"
-          Copy-Item -LiteralPath $msiFile.FullName -Destination $outMsi -Force
-          Copy-Item -LiteralPath $exeFile.FullName -Destination $outExe -Force
-
-          # Optional Windows Authenticode signing when certificate secrets are configured.
-          if (-not [string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE)) {
-            $pfxPath = Join-Path $env:RUNNER_TEMP "dandi-codesign.pfx"
-            try {
+          try {
+            if ($hasWindowsCert) {
               [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
               $signtool = Get-ChildItem -Path "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter "signtool.exe" -ErrorAction SilentlyContinue |
                 Where-Object { $_.FullName -match '\\x64\\signtool\.exe$' } |
                 Sort-Object FullName -Descending |
                 Select-Object -First 1
               if (-not $signtool) { throw "signtool.exe not found in Windows SDK" }
-              foreach ($bin in @("target/release/dandi.exe", $outMsi, $outExe)) {
+              # Sign dandi.exe BEFORE staging so the CLI archive and desktop sidecar are identically signed.
+              & $signtool.FullName sign /f $pfxPath /p $env:WINDOWS_CERTIFICATE_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 "target/release/dandi.exe"
+              if ($LASTEXITCODE -ne 0) { throw "signtool failed for target/release/dandi.exe" }
+            }
+
+            node scripts/stage-cli-sidecar.mjs --skip-build
+
+            pnpm --dir apps/desktop install --frozen-lockfile
+            pnpm --dir apps/desktop build
+            cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets -- -D warnings
+            cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
+            pnpm --dir apps/desktop tauri build --bundles msi,nsis
+
+            $msiFile = Get-ChildItem -Path "apps/desktop/src-tauri/target/release/bundle/msi" -Filter "*.msi" | Select-Object -First 1
+            $exeFile = Get-ChildItem -Path "apps/desktop/src-tauri/target/release/bundle/nsis" -Filter "*.exe" | Select-Object -First 1
+            if (-not $msiFile) { throw "Expected .msi installer not found" }
+            if (-not $exeFile) { throw "Expected NSIS .exe installer not found" }
+
+            $outMsi = "dist-assets/Dandi-$env:RELEASE_TAG-windows-x64.msi"
+            $outExe = "dist-assets/Dandi-$env:RELEASE_TAG-windows-x64-setup.exe"
+            Copy-Item -LiteralPath $msiFile.FullName -Destination $outMsi -Force
+            Copy-Item -LiteralPath $exeFile.FullName -Destination $outExe -Force
+
+            if ($hasWindowsCert) {
+              foreach ($bin in @($outMsi, $outExe)) {
                 & $signtool.FullName sign /f $pfxPath /p $env:WINDOWS_CERTIFICATE_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $bin
                 if ($LASTEXITCODE -ne 0) { throw "signtool failed for $bin" }
               }
-              Write-Output "Signed Windows CLI and desktop installers."
+              Write-Output "Signed Windows CLI, sidecar, and desktop installers."
+            } else {
+              Write-Output "Windows signing secrets not configured: building unsigned Windows installers."
             }
-            finally {
-              if (Test-Path -LiteralPath $pfxPath) {
-                Remove-Item -LiteralPath $pfxPath -Force
-              }
+          }
+          finally {
+            if (Test-Path -LiteralPath $pfxPath) {
+              Remove-Item -LiteralPath $pfxPath -Force
             }
-          } else {
-            Write-Output "Windows signing secrets not configured: building unsigned Windows installers."
           }
 
-          Compress-Archive -Path "target/release/dandi.exe" -DestinationPath "dist-assets/dandi-$env:RELEASE_TAG-windows-x64.zip" -Force
+          $cliStage = "cli-stage-windows"
+          if (Test-Path -LiteralPath $cliStage) { Remove-Item -LiteralPath $cliStage -Recurse -Force }
+          New-Item -ItemType Directory -Force -Path (Join-Path $cliStage "packaging\windows") | Out-Null
+          Copy-Item -LiteralPath "target/release/dandi.exe" -Destination (Join-Path $cliStage "dandi.exe") -Force
+          Copy-Item -LiteralPath "LICENSE" -Destination (Join-Path $cliStage "LICENSE") -Force
+          Copy-Item -LiteralPath "packaging/windows/install-context-menu.ps1" -Destination (Join-Path $cliStage "packaging\windows\install-context-menu.ps1") -Force
+          Copy-Item -LiteralPath "packaging/windows/uninstall-context-menu.ps1" -Destination (Join-Path $cliStage "packaging\windows\uninstall-context-menu.ps1") -Force
+          Compress-Archive -Path (Join-Path $cliStage "*") -DestinationPath "dist-assets/dandi-$env:RELEASE_TAG-windows-x64.zip" -Force
+          Remove-Item -LiteralPath $cliStage -Recurse -Force
           Get-ChildItem dist-assets
 
       - name: Package Linux CLI (.tar.gz)
@@ -248,7 +284,13 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist-assets
-          tar -czf "dist-assets/dandi-${RELEASE_TAG}-linux-x64.tar.gz" -C target/release dandi
+          rm -rf cli-stage-linux
+          mkdir -p cli-stage-linux
+          cp target/release/dandi cli-stage-linux/dandi
+          chmod +x cli-stage-linux/dandi
+          cp LICENSE cli-stage-linux/LICENSE
+          tar -czf "dist-assets/dandi-${RELEASE_TAG}-linux-x64.tar.gz" -C cli-stage-linux dandi LICENSE
+          rm -rf cli-stage-linux
           ls -lh dist-assets
 
       - name: Upload Build Assets
@@ -300,11 +342,36 @@ jobs:
 
           ### First-Launch Notes (Unsigned Builds)
 
-          - **macOS**: If Gatekeeper reports an unsigned build, drag \`Dandi.app\` to \`/Applications\` and run:
+          - **macOS**: Drag \`Dandi.app\` to \`/Applications\`. If Gatekeeper warns about an unsigned build, either open **System Settings → Privacy & Security → Open Anyway**, or run:
             \`\`\`bash
             xattr -dr com.apple.quarantine /Applications/Dandi.app
             \`\`\`
-          - **Windows**: If SmartScreen prompts on an unsigned installer, click **More info** -> **Run anyway**.
+          - **Windows**: If Microsoft Defender SmartScreen prompts on an unsigned installer, click **More info** → **Run anyway**.
+
+          ### Right-Click Shell Integration
+
+          Both desktop installers bundle the \`dandi\` CLI and shell integration scripts — no \`git clone\` needed:
+
+          - **macOS (Finder Quick Actions)**:
+            \`\`\`bash
+            /Applications/Dandi.app/Contents/Resources/packaging/macos/install-quick-actions.sh
+            # Uninstall:
+            /Applications/Dandi.app/Contents/Resources/packaging/macos/uninstall-quick-actions.sh
+            \`\`\`
+          - **Windows (Explorer Context Menu — per-user HKCU, no UAC required)**:
+            \`\`\`powershell
+            # Installed via -setup.exe (NSIS, default per-user install):
+            powershell -ExecutionPolicy Bypass -File "\$env:LOCALAPPDATA\Dandi\packaging\windows\install-context-menu.ps1"
+
+            # Installed via .msi (per-machine install):
+            powershell -ExecutionPolicy Bypass -File "\$env:ProgramFiles\Dandi\packaging\windows\install-context-menu.ps1"
+            \`\`\`
+            Replace \`install-context-menu.ps1\` with \`uninstall-context-menu.ps1\` to remove cleanly.
+
+          ### Verification & License
+
+          - Verify downloaded files against \`SHA256SUMS.txt\` (included in release assets and below).
+          - Licensed under **GNU General Public License v3.0 (\`GPL-3.0-only\`)** — \`LICENSE\` is bundled in every desktop installer and CLI archive.
 
           ### SHA-256 Checksums
 
@@ -319,6 +386,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.gate.outputs.tag }}
+          target_commitish: ${{ github.sha }}
           name: Dandi ${{ needs.gate.outputs.tag }}
           draft: true
           body_path: release-notes.md
