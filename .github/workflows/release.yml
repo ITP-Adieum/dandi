@@ -23,18 +23,18 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.resolve-tag.outputs.tag }}
+      commit: ${{ steps.resolve-tag.outputs.commit }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.sha }}
 
       - name: Resolve release tag
         id: resolve-tag
         shell: bash
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            TAG="${{ inputs.tag }}"
-          else
-            TAG="${{ github.ref_name }}"
-          fi
           if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]]; then
             echo "error: invalid release tag '$TAG' (expected vX.Y.Z)" >&2
             exit 1
@@ -46,6 +46,7 @@ jobs:
             echo "error: release tag '$TAG' (${TAG_VERSION}) does not match Cargo.toml (${CARGO_VERSION}) and tauri.conf.json (${TAURI_VERSION})" >&2
             exit 1
           fi
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "Resolved release tag: $TAG (matches Cargo.toml & tauri.conf.json version ${TAG_VERSION})"
 
@@ -104,6 +105,8 @@ jobs:
       RELEASE_TAG: ${{ needs.gate.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.gate.outputs.commit }}
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -159,6 +162,7 @@ jobs:
             cli-stage-macos/packaging/macos/uninstall-quick-actions.sh
           COPYFILE_DISABLE=1 tar -czf "dist-assets/dandi-${RELEASE_TAG}-macos-arm64.tar.gz" \
             -C cli-stage-macos dandi LICENSE packaging
+          tar -tzf "dist-assets/dandi-${RELEASE_TAG}-macos-arm64.tar.gz" packaging/menu-labels.tsv
           rm -rf cli-stage-macos
 
           node scripts/stage-cli-sidecar.mjs --skip-build
@@ -277,6 +281,7 @@ jobs:
           Copy-Item -LiteralPath "packaging/windows/install-context-menu.ps1" -Destination (Join-Path $cliStage "packaging\windows\install-context-menu.ps1") -Force
           Copy-Item -LiteralPath "packaging/windows/uninstall-context-menu.ps1" -Destination (Join-Path $cliStage "packaging\windows\uninstall-context-menu.ps1") -Force
           Compress-Archive -Path (Join-Path $cliStage "*") -DestinationPath "dist-assets/dandi-$env:RELEASE_TAG-windows-x64.zip" -Force
+          tar -tf "dist-assets/dandi-$env:RELEASE_TAG-windows-x64.zip" packaging/menu-labels.tsv
           Remove-Item -LiteralPath $cliStage -Recurse -Force
           Get-ChildItem dist-assets
 
@@ -388,7 +393,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.gate.outputs.tag }}
-          target_commitish: ${{ github.sha }}
+          target_commitish: ${{ needs.gate.outputs.commit }}
           name: Dandi ${{ needs.gate.outputs.tag }}
           draft: true
           body_path: release-notes.md

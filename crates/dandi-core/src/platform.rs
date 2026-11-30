@@ -142,7 +142,7 @@ pub fn create_relative_symlink(
     #[cfg(unix)]
     {
         let _ = target_is_dir;
-        std::os::unix::fs::symlink(target, &fs_link)?;
+        std::os::unix::fs::symlink(target.replace('\\', "/"), &fs_link)?;
         Ok(SymlinkOutcome::Created)
     }
     #[cfg(windows)]

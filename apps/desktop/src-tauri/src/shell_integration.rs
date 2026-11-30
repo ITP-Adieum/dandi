@@ -589,6 +589,16 @@ mod tests {
         }
 
         #[test]
+        fn translocated_relabel_preserves_stable_registration() {
+            let (_dir, mut shell) = sandbox();
+            shell.sync(MenuLocale::En).unwrap();
+            shell.translocated = true;
+            assert!(shell.sync(MenuLocale::Ko).unwrap().registered);
+            assert!(workflow_names(&shell).contains(&"Compress with Dandi.workflow".to_string()));
+            assert_eq!(state(&shell), "on en");
+        }
+
+        #[test]
         fn removed_entries_are_restored_while_preference_is_on() {
             let (_dir, shell) = sandbox();
             shell.sync(MenuLocale::En).unwrap();

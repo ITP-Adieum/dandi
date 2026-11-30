@@ -43,8 +43,8 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     --lang)
-      if [[ $# -lt 2 ]]; then
-        echo "error: --lang requires en, ko, or ja" >&2
+      if [[ $# -lt 2 || -z "${2:-}" ]]; then
+        echo "error: --lang requires a locale" >&2
         exit 1
       fi
       MENU_LANG="$2"
@@ -132,7 +132,14 @@ resolve_menu_lang() {
     -zh-tw-*|-zh-hk-*|-zh-mo-*) echo zh-Hant ;;
     -zh-*) echo zh-Hans ;;
     -pt-*) echo pt-BR ;;
-    *) awk -F '\t' -v lang="${raw%%-*}" 'NR > 1 && $1 == lang { found=$1 } END { print found ? found : "en" }' "$CATALOG" ;;
+    *) awk -F '\t' -v lang="${raw%%-*}" -v explicit="$MENU_LANG" 'NR > 1 && $1 == lang { found=$1 }
+        END {
+          if (!found && explicit != "") {
+            print "error: unsupported --lang " explicit > "/dev/stderr"
+            exit 1
+          }
+          print found ? found : "en"
+        }' "$CATALOG" ;;
   esac
 }
 
@@ -265,7 +272,7 @@ while [[ -e "\$out_zip" ]]; do
   idx=\$((idx + 1))
 done
 
-if err_out=\$("\$DANDI_BIN" pack -o "\$out_zip" -- "\$@" 2>&1); then
+if err_out=\$("\$DANDI_BIN" pack --no-overwrite -o "\$out_zip" -- "\$@" 2>&1); then
   notify "Dandi" "Created \$(basename -- "\$out_zip")"
 else
   first_line="\${err_out%%\$'\n'*}"

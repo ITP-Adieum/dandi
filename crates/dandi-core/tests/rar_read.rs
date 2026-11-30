@@ -627,4 +627,14 @@ fn rar_member_failing_crc_is_not_kept() {
         !dest.join("bundle/noise.bin").exists(),
         "corrupt member kept"
     );
+
+    let existing = dest.join("bundle/noise.bin");
+    fs::write(&existing, b"previous version").unwrap();
+    let opts = UnpackOptions {
+        overwrite: true,
+        ..direct(None)
+    };
+    let err = unpack(&path, &dest, &opts, &NoopProgressObserver).unwrap_err();
+    assert!(matches!(err, DandiError::CorruptArchive(_)), "{err:?}");
+    assert_eq!(fs::read(existing).unwrap(), b"previous version");
 }

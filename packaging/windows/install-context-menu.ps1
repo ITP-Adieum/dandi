@@ -249,7 +249,7 @@ foreach ($action in "compress", "extract", "open") {
     $labels[$action] = if ($value) { $value } else { $MenuLabels["en"].$action }
 }
 
-$compressCommand = "`"$resolvedDandi`" pack -o `"%1.zip`" `"%1`""
+$compressCommand = "`"$resolvedDandi`" pack --no-overwrite -o `"%1.zip`" `"%1`""
 $extractCommand  = "`"$resolvedDandi`" unpack --mode smart `"%1`""
 $openCommand     = "`"$resolvedDesktop`" `"%1`""
 

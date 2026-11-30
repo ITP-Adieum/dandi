@@ -28,6 +28,16 @@ fn cli_pack_inspect_list_unpack_fix_roundtrip() {
     let pack_json: serde_json::Value = serde_json::from_slice(&pack_out.stdout).unwrap();
     assert_eq!(pack_json["junk_skipped"].as_u64(), Some(1));
 
+    let original = fs::read(&zip_path).unwrap();
+    let conflict = Command::new(bin)
+        .args(["pack", "--no-overwrite", "-o"])
+        .arg(&zip_path)
+        .arg(&src)
+        .output()
+        .unwrap();
+    assert!(!conflict.status.success());
+    assert_eq!(fs::read(&zip_path).unwrap(), original);
+
     let inspect_out = Command::new(bin)
         .args(["inspect", "--json"])
         .arg(&zip_path)
