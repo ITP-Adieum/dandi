@@ -106,7 +106,7 @@ The installers set it up for you; nothing to run by hand.
 | 한국어 | 단디로 압축 | 단디로 압축 풀기 · 단디로 열기 |
 | 日本語 | Dandiで圧縮 | Dandiで展開 · Dandiで開く |
 
-Labels follow Dandi's display language (by default, the OS language). Archive entries cover `.zip`, `.z01`, `.7z`, `.rar`, `.001`, `.tar`, `.tgz`, `.gz`, `.zst`, `.bz2`, `.xz`, `.tzst`, `.tbz2`, and `.txz`.
+Labels follow Dandi's display language, set with the gear button → **Language** (default **System**: the OS language, or English when the OS language is not supported). Archive entries cover `.zip`, `.z01`, `.7z`, `.rar`, `.001`, `.tar`, `.tgz`, `.gz`, `.zst`, `.bz2`, `.xz`, `.tzst`, `.tbz2`, and `.txz`.
 
 Windows notes:
 - On Windows 11 the entries are under **Show more options** (Shift+F10). The top-level Windows 11 menu needs a signed app package, which unsigned builds cannot provide.

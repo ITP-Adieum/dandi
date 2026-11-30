@@ -31,7 +31,7 @@ import { buildPackRequest, defaultPackDraft, withArchiveExtension } from "./lib/
 import { PasswordModal } from "./components/PasswordModal";
 import { ProgressModal } from "./components/ProgressModal";
 import { TopBar } from "./components/TopBar";
-import { DICTIONARIES, detectSystemLocale } from "./i18n";
+import { DICTIONARIES, parseLocalePreference, resolveLocale } from "./i18n";
 import { formatBytes } from "./lib/format";
 import {
   desktopReducer,
@@ -43,21 +43,19 @@ import type {
   ContextMenuStatus,
   EncodingOption,
   ErrorKind,
-  Locale,
+  LocalePreference,
   ThemePreference,
 } from "./types";
 
 const STORAGE_LOCALE = "dandi.locale";
 const STORAGE_THEME = "dandi.theme";
 
-function loadStoredLocale(): Locale {
+function loadStoredLocalePreference(): LocalePreference {
   try {
-    const saved = window.localStorage.getItem(STORAGE_LOCALE);
-    if (saved === "ko" || saved === "en" || saved === "ja") return saved;
+    return parseLocalePreference(window.localStorage.getItem(STORAGE_LOCALE));
   } catch {
-    // ignore storage errors
+    return "system";
   }
-  return detectSystemLocale();
 }
 
 function loadStoredTheme(): ThemePreference {
@@ -76,7 +74,9 @@ function nextOpId(prefix: string): string {
 
 export default function App() {
   const [state, dispatch] = useReducer(desktopReducer, INITIAL_DESKTOP_STATE);
-  const [locale, setLocale] = useState<Locale>(loadStoredLocale);
+  const [localePref, setLocalePref] = useState<LocalePreference>(loadStoredLocalePreference);
+  const [systemLang, setSystemLang] = useState(() => navigator.language);
+  const locale = resolveLocale(localePref, systemLang);
   const [theme, setTheme] = useState<ThemePreference>(loadStoredTheme);
   const [encodings, setEncodings] = useState<EncodingOption[]>([]);
   const [dragActive, setDragActive] = useState(false);
@@ -108,11 +108,17 @@ export default function App() {
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(STORAGE_LOCALE, locale);
+      window.localStorage.setItem(STORAGE_LOCALE, localePref);
     } catch {
       // ignore
     }
-  }, [locale]);
+  }, [localePref]);
+
+  useEffect(() => {
+    const onLanguageChange = () => setSystemLang(navigator.language);
+    window.addEventListener("languagechange", onLanguageChange);
+    return () => window.removeEventListener("languagechange", onLanguageChange);
+  }, []);
 
   // First-run right-click menu registration, and relabelling when the language changes.
   useEffect(() => {
@@ -614,13 +620,13 @@ export default function App() {
       <TopBar
         t={t}
         archivePath={state.archivePath}
-        locale={locale}
+        localePref={localePref}
         theme={theme}
         busy={busy}
         onBackHome={() => dispatch({ type: "close_archive" })}
         onOpenArchive={handleOpenArchiveDialog}
         onCreateZip={handleCreateZipDialog}
-        onLocaleChange={setLocale}
+        onLocalePrefChange={setLocalePref}
         onCycleTheme={cycleTheme}
         contextMenu={contextMenu}
         contextMenuBusy={contextMenuBusy}

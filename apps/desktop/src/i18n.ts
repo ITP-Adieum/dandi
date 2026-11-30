@@ -1,4 +1,4 @@
-import type { Locale, ProgressPhase, ErrorKind, UnpackWarning } from "./types";
+import type { Locale, LocalePreference, ProgressPhase, ErrorKind, UnpackWarning } from "./types";
 
 export interface Dictionary {
   appName: string;
@@ -105,6 +105,8 @@ export interface Dictionary {
   themeLight: string;
   themeDark: string;
   settings: string;
+  language: string;
+  languageSystem: string;
   contextMenuTitle: string;
   contextMenuHintWindows: string;
   contextMenuHintMac: string;
@@ -230,6 +232,8 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
     themeLight: "Light",
     themeDark: "Dark",
     settings: "Settings",
+    language: "Language",
+    languageSystem: "System (default: English)",
     contextMenuTitle: "Right-click menu",
     contextMenuHintWindows:
       "Adds “Compress with Dandi”, “Extract with Dandi” and “Open with Dandi” to File Explorer. On Windows 11 they are under “Show more options”.",
@@ -381,6 +385,8 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
     themeLight: "라이트",
     themeDark: "다크",
     settings: "설정",
+    language: "언어",
+    languageSystem: "시스템 언어 (기본: 영어)",
     contextMenuTitle: "우클릭 메뉴",
     contextMenuHintWindows:
       "파일 탐색기에 「단디로 압축」·「단디로 압축 풀기」·「단디로 열기」를 추가합니다. Windows 11에서는 「더 많은 옵션 표시」 안에 있습니다.",
@@ -532,6 +538,8 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
     themeLight: "ライト",
     themeDark: "ダーク",
     settings: "設定",
+    language: "言語",
+    languageSystem: "システム言語（既定: 英語）",
     contextMenuTitle: "右クリックメニュー",
     contextMenuHintWindows:
       "エクスプローラーに「Dandiで圧縮」「Dandiで展開」「Dandiで開く」を追加します。Windows 11 では「その他のオプションを確認」の中に表示されます。",
@@ -571,6 +579,24 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
     },
   },
 };
+
+/** Language names shown in their own language, whatever the current UI language is. */
+export const LOCALE_NAMES: Record<Locale, string> = {
+  en: "English",
+  ko: "한국어",
+  ja: "日本語",
+};
+
+export const SUPPORTED_LOCALES = Object.keys(LOCALE_NAMES) as Locale[];
+
+export function parseLocalePreference(raw: string | null | undefined): LocalePreference {
+  if (raw === "system") return "system";
+  return SUPPORTED_LOCALES.find((locale) => locale === raw) ?? "system";
+}
+
+export function resolveLocale(pref: LocalePreference, systemLang?: string): Locale {
+  return pref === "system" ? detectSystemLocale(systemLang) : pref;
+}
 
 export function detectSystemLocale(lang?: string): Locale {
   const raw = (lang ?? (typeof navigator !== "undefined" ? navigator.language : "en")).toLowerCase();
