@@ -10,6 +10,7 @@ pub struct AppState {
     operations: Arc<Mutex<HashMap<String, CancellationToken>>>,
     pending_open_paths: Mutex<Vec<String>>,
     frontend_ready: AtomicBool,
+    shell_integration: Arc<Mutex<()>>,
 }
 
 /// RAII guard that removes an operation's cancellation handle when the task ends.
@@ -31,6 +32,11 @@ impl Drop for OperationGuard {
 impl AppState {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Serializes right-click menu registration scripts.
+    pub fn shell_integration_lock(&self) -> Arc<Mutex<()>> {
+        Arc::clone(&self.shell_integration)
     }
 
     /// Registers a new active operation and returns its `CancellationToken` + RAII cleanup guard.

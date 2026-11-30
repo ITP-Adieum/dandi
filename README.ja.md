@@ -92,54 +92,44 @@ dandi fix broken.zip -o clean_nfc.zip
 
 Tauri v2 デスクトップアプリ（`apps/desktop`）は `dandi-core` 上の軽量 GUI で、ドラッグ＆ドロップによるプレビュー・圧縮、ZIP（最大互換性）/ 7z（高圧縮 + AES-256）の形式選択、分割圧縮（10 / 25 / 100 MB・カスタム）、文字コード即時切替、スマート／そのまま／フォルダ作成モード、上書き保護、展開時警告の詳細表示、キャンセル機能を備えています。
 
-### macOS Finder クイックアクション
+### 右クリックメニュー
 
-メインウィンドウを開かずバックグラウンドで静かに実行される 2 つのクイックアクション（`Compress with Dandi` / `Extract with Dandi`）を `~/Library/Services/` に導入します。ローカル・iCloud Drive・外付けドライブのいずれでも動作します。
+インストーラーが自動で登録します。手動で実行するものはありません。
 
-インストール済みの `Dandi.app` から直接実行（リポジトリの clone 不要）：
+- **Windows**: `-setup.exe`（ユーザー単位）と `.msi` のインストーラーがエクスプローラーのメニューを `HKCU` に登録します。管理者権限の確認はなく、Win10/Win11 で重複もしません。アンインストールすると追加したキーをすべて削除します。
+- **macOS**: `Dandi.app` の初回起動時に Finder クイックアクションを `~/Library/Services/` に追加します（Finder → 右クリック → クイックアクション）。メインウィンドウを開かずバックグラウンドで実行され、ローカル・iCloud Drive・外付けドライブのいずれでも動作します。ダウンロードフォルダから直接起動すると macOS は一時コピーから実行するため、アプリケーションフォルダへ移動してから登録します。
+- **オン / オフ**: 上部バーの歯車ボタン → **右クリックメニュー**。スイッチは実際の登録状態を表示します。オフにした設定は再起動・再インストール・アップデート後も保持されます。
+
+| 言語 | ファイル・フォルダ | アーカイブ |
+| --- | --- | --- |
+| English | Compress with Dandi | Extract with Dandi · Open with Dandi |
+| 한국어 | 단디로 압축 | 단디로 압축 풀기 · 단디로 열기 |
+| 日本語 | Dandiで圧縮 | Dandiで展開 · Dandiで開く |
+
+メニュー名は Dandi の表示言語（既定は OS の言語）に従います。アーカイブ用メニューは `.zip`, `.z01`, `.7z`, `.rar`, `.001`, `.tar`, `.tgz`, `.gz`, `.zst`, `.bz2`, `.xz`, `.tzst`, `.tbz2`, `.txz` に表示されます。
+
+Windows の注意点:
+- Windows 11 では **その他のオプションを確認**（Shift+F10）の中に表示されます。Windows 11 の最上位メニューには署名済みアプリパッケージが必要なため、未署名ビルドでは対応できません。
+- 展開 / 開くは最大 100 個まで同時に選択できます。圧縮は選択した項目ごとにアーカイブを 1 つ作り、15 個を超えて選択すると Windows がメニューを隠します。
+- `.msi` は全ユーザー向けにインストールされますが、メニューの追加・削除はインストーラーを実行したアカウントにのみ行われます。
+
+### 手動スクリプト
+
+単体 CLI アーカイブを使う場合や、手動で登録し直す場合：
 
 ```bash
+# macOS — Dandi.app、展開した dandi-v*-macos-arm64.tar.gz、または git チェックアウトから
 /Applications/Dandi.app/Contents/Resources/packaging/macos/install-quick-actions.sh
-# オプション: --dandi-bin /path/to/dandi --dry-run
-
-# アンインストール
+# オプション: --lang en|ko|ja --dandi-bin /path/to/dandi --dry-run
 /Applications/Dandi.app/Contents/Resources/packaging/macos/uninstall-quick-actions.sh
 ```
 
-単体 CLI アーカイブ（`dandi-v*-macos-arm64.tar.gz`）の展開先またはローカルの git チェックアウトから実行する場合：
-
-```bash
-./packaging/macos/install-quick-actions.sh
-./packaging/macos/uninstall-quick-actions.sh
-```
-
-### Windows エクスプローラー右クリックメニュー
-
-管理者権限（UAC）不要でユーザー単位（`HKCU`）に登録され、Windows 10/11 のメニュー重複も起こりません。
-
-インストール済みのデスクトップアプリから直接実行（リポジトリの clone 不要）：
-
 ```powershell
-# -setup.exe（NSIS・既定のユーザー単位インストール）の場合
+# Windows — .msi の場合は $env:ProgramFiles\Dandi、CLI アーカイブ・チェックアウトでは .\packaging\windows を使用
 powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Dandi\packaging\windows\install-context-menu.ps1"
-
-# .msi（全ユーザー向けインストール）の場合
-powershell -ExecutionPolicy Bypass -File "$env:ProgramFiles\Dandi\packaging\windows\install-context-menu.ps1"
-
-# オプション: -DandiBin C:\path\to\dandi.exe -DesktopBin C:\path\to\dandi-desktop.exe -DryRun
-
-# アンインストール（.msi インストールの場合は $env:ProgramFiles を指定）
+# オプション: -Language en|ko|ja -DandiBin C:\path\to\dandi.exe -DesktopBin C:\path\to\dandi-desktop.exe -DryRun
 powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Dandi\packaging\windows\uninstall-context-menu.ps1"
 ```
-
-単体 CLI アーカイブ（`dandi-v*-windows-x64.zip`）の展開先またはローカルの git チェックアウトから実行する場合：
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\packaging\windows\install-context-menu.ps1
-powershell -ExecutionPolicy Bypass -File .\packaging\windows\uninstall-context-menu.ps1
-```
-
-ファイル・フォルダに **Compress with Dandi (Clean ZIP)**、アーカイブ拡張子（`.zip`, `.z01`, `.7z`, `.rar`, `.001`, `.tar`, `.tgz`, `.gz`, `.zst`, `.bz2`, `.xz`, `.tzst`, `.tbz2`, `.txz`）に **Extract with Dandi (Smart)** と **Open in Dandi** が追加されます。
 
 ---
 

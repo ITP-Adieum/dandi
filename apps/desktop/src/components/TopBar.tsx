@@ -1,8 +1,9 @@
 import { ArrowLeft, FolderOpen, Monitor, Moon, PackagePlus, Sun } from "lucide-react";
 import type { Dictionary } from "../i18n";
 import { pathBasename } from "../lib/format";
-import type { Locale, ThemePreference } from "../types";
+import type { ContextMenuStatus, Locale, ThemePreference } from "../types";
 import { BrandMark } from "./BrandMark";
+import { SettingsMenu } from "./SettingsMenu";
 
 interface TopBarProps {
   t: Dictionary;
@@ -15,6 +16,10 @@ interface TopBarProps {
   onCreateZip: () => void;
   onLocaleChange: (locale: Locale) => void;
   onCycleTheme: () => void;
+  contextMenu: ContextMenuStatus | null;
+  contextMenuBusy: boolean;
+  contextMenuError: string | null;
+  onToggleContextMenu: (enabled: boolean) => void;
 }
 
 const LOCALE_LABELS: { id: Locale; short: string }[] = [
@@ -34,6 +39,10 @@ export function TopBar({
   onCreateZip,
   onLocaleChange,
   onCycleTheme,
+  contextMenu,
+  contextMenuBusy,
+  contextMenuError,
+  onToggleContextMenu,
 }: TopBarProps) {
   const themeLabel =
     theme === "system" ? t.themeSystem : theme === "light" ? t.themeLight : t.themeDark;
@@ -157,6 +166,14 @@ export function TopBar({
           {theme === "light" && <Sun className="h-3.5 w-3.5" />}
           {theme === "dark" && <Moon className="h-3.5 w-3.5" />}
         </button>
+
+        <SettingsMenu
+          t={t}
+          contextMenu={contextMenu}
+          contextMenuBusy={contextMenuBusy}
+          contextMenuError={contextMenuError}
+          onToggleContextMenu={onToggleContextMenu}
+        />
       </div>
     </header>
   );

@@ -3,8 +3,10 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import type {
   ArchiveSummary,
   CommandError,
+  ContextMenuStatus,
   DroppedPathsClassification,
   EncodingOption,
+  Locale,
   OutputPathKind,
   PackFormat,
   PackReport,
@@ -150,6 +152,22 @@ export async function defaultOutputPath(
 
 export async function revealInFileManager(path: string): Promise<void> {
   return invoke<void>("reveal_in_file_manager", { path });
+}
+
+export async function contextMenuStatus(): Promise<ContextMenuStatus> {
+  return invoke<ContextMenuStatus>("context_menu_status");
+}
+
+/** Startup / language-change sync: first-run registration and label language. */
+export async function syncContextMenu(locale: Locale): Promise<ContextMenuStatus> {
+  return invoke<ContextMenuStatus>("context_menu_sync", { locale });
+}
+
+export async function setContextMenuEnabled(
+  enabled: boolean,
+  locale: Locale
+): Promise<ContextMenuStatus> {
+  return invoke<ContextMenuStatus>("context_menu_set_enabled", { enabled, locale });
 }
 
 export async function pickArchiveFile(): Promise<string | null> {

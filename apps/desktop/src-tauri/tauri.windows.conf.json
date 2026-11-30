@@ -4,6 +4,17 @@
     "resources": {
       "../../../packaging/windows/install-context-menu.ps1": "packaging/windows/install-context-menu.ps1",
       "../../../packaging/windows/uninstall-context-menu.ps1": "packaging/windows/uninstall-context-menu.ps1"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["English", "Korean", "Japanese"],
+        "installerHooks": "windows/hooks.nsh"
+      },
+      "wix": {
+        "fragmentPaths": ["windows/context-menu.wxs"],
+        "componentGroupRefs": ["DandiContextMenu"]
+      }
     }
   }
 }

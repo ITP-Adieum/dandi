@@ -1,0 +1,133 @@
+#Requires -Version 7
+<#
+.SYNOPSIS
+    CI-only end-to-end check of the Explorer right-click menu for the NSIS and MSI installers.
+.DESCRIPTION
+    Silently installs each installer, checks the HKCU verbs it registered, uninstalls it and
+    checks that no Dandi key (and no parent key created for one) is left behind. Also checks
+    that a reinstall respects "off" / the recorded language in the desktop app's state file.
+    It writes to the real HKCU and installs software, so it refuses to run outside CI.
+#>
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory = $true)][string]$NsisInstaller,
+    [Parameter(Mandatory = $true)][string]$MsiInstaller
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = "Stop"
+
+if ($env:CI -ne "true") {
+    throw "verify-windows-context-menu.ps1 changes HKCU and installs Dandi; it only runs on CI runners."
+}
+
+$Classes = "HKCU:\Software\Classes"
+$Extensions = @(".zip", ".7z", ".rar", ".z01", ".001", ".tar", ".tgz", ".gz", ".zst", ".bz2", ".xz", ".tzst", ".tbz2", ".txz")
+$StateDir = Join-Path $env:APPDATA "com.itp-adieum.dandi"
+$StateFile = Join-Path $StateDir "context-menu.state"
+$KoCompress = [regex]::Unescape("단디로 압축")
+
+function Get-VerbKeys {
+    $keys = @("$Classes\*\shell\DandiCompress", "$Classes\Directory\shell\DandiCompress")
+    foreach ($ext in $Extensions) {
+        $keys += "$Classes\SystemFileAssociations\$ext\shell\DandiExtract"
+        $keys += "$Classes\SystemFileAssociations\$ext\shell\DandiOpen"
+    }
+    return $keys
+}
+
+function Get-RegistrySnapshot {
+    $lines = [System.Collections.Generic.List[string]]::new()
+    foreach ($root in @("$Classes\*", "$Classes\Directory", "$Classes\SystemFileAssociations")) {
+        if (Test-Path -LiteralPath $root) {
+            $lines.Add($root)
+            Get-ChildItem -LiteralPath $root -Recurse -ErrorAction SilentlyContinue |
+                ForEach-Object { $lines.Add($_.Name) }
+        }
+    }
+    return ($lines | Sort-Object)
+}
+
+function Get-DefaultValue([string]$Key) {
+    return (Get-Item -LiteralPath $Key).GetValue("")
+}
+
+function Assert-Registered([string]$ExpectedCompressLabel, [string]$ExpectedCliPath) {
+    foreach ($key in Get-VerbKeys) {
+        if (-not (Test-Path -LiteralPath "$key\command")) { throw "missing verb: $key\command" }
+    }
+    $label = Get-DefaultValue "$Classes\*\shell\DandiCompress"
+    if ($label -ne $ExpectedCompressLabel) { throw "compress label '$label' (expected '$ExpectedCompressLabel')" }
+    $command = Get-DefaultValue "$Classes\*\shell\DandiCompress\command"
+    if (-not $command.Contains("`"$ExpectedCliPath`"")) { throw "compress command '$command' does not run '$ExpectedCliPath'" }
+    $model = (Get-Item -LiteralPath "$Classes\SystemFileAssociations\.zip\shell\DandiExtract").GetValue("MultiSelectModel")
+    if ($model -ne "Player") { throw "extract MultiSelectModel '$model' (expected Player)" }
+    Write-Output "  registered: '$label' -> $command"
+}
+
+function Assert-NotRegistered([string[]]$Baseline, [string]$When) {
+    $left = @(Get-VerbKeys | Where-Object { Test-Path -LiteralPath $_ })
+    if ($left.Count -gt 0) { throw "${When}: Dandi verbs left behind:`n$($left -join "`n")" }
+    $now = Get-RegistrySnapshot
+    $diff = Compare-Object -ReferenceObject $Baseline -DifferenceObject $now
+    if ($diff) {
+        throw "${When}: registry differs from the pre-install snapshot:`n$($diff | Out-String)"
+    }
+    Write-Output "  no Dandi keys and no leftover parent keys ($When)"
+}
+
+function Invoke-Checked([string]$File, [string[]]$Arguments) {
+    $proc = Start-Process -FilePath $File -ArgumentList $Arguments -Wait -PassThru
+    if ($proc.ExitCode -ne 0) { throw "$File $($Arguments -join ' ') exited with $($proc.ExitCode)" }
+}
+
+function Set-State([string]$Value) {
+    New-Item -ItemType Directory -Force -Path $StateDir | Out-Null
+    [System.IO.File]::WriteAllText($StateFile, $Value)
+}
+
+$baseline = Get-RegistrySnapshot
+Remove-Item -LiteralPath $StateFile -ErrorAction SilentlyContinue
+
+# --- NSIS (per-user, %LOCALAPPDATA%\Dandi) ---
+$nsisDir = Join-Path $env:LOCALAPPDATA "Dandi"
+$nsisUninstaller = Join-Path $nsisDir "uninstall.exe"
+$nsisCli = Join-Path $nsisDir "dandi.exe"
+
+function Uninstall-Nsis {
+    # `_?=` keeps the uninstaller in place so -Wait covers the whole run (hooks included).
+    Invoke-Checked $nsisUninstaller @("/S", "_?=$nsisDir")
+}
+
+Write-Output "NSIS: fresh install registers the menu"
+Invoke-Checked $NsisInstaller @("/S")
+Assert-Registered "Compress with Dandi" $nsisCli
+Uninstall-Nsis
+Assert-NotRegistered $baseline "after NSIS uninstall"
+
+Write-Output "NSIS: reinstall keeps the menu off when the app turned it off"
+Set-State "off"
+Invoke-Checked $NsisInstaller @("/S")
+Assert-NotRegistered $baseline "after NSIS install with state=off"
+Uninstall-Nsis
+
+Write-Output "NSIS: reinstall uses the language the app recorded"
+Set-State "on ko"
+Invoke-Checked $NsisInstaller @("/S")
+Assert-Registered $KoCompress $nsisCli
+Uninstall-Nsis
+Assert-NotRegistered $baseline "after second NSIS uninstall"
+Remove-Item -LiteralPath $StateFile -ErrorAction SilentlyContinue
+
+# --- MSI (per-machine, Program Files\Dandi; actions impersonate this user) ---
+$msiLog = Join-Path $env:RUNNER_TEMP "dandi-msi-install.log"
+$msiUninstallLog = Join-Path $env:RUNNER_TEMP "dandi-msi-uninstall.log"
+$msiCli = Join-Path $env:ProgramFiles "Dandi\dandi.exe"
+
+Write-Output "MSI: install registers the menu"
+Invoke-Checked "msiexec.exe" @("/i", "`"$MsiInstaller`"", "/qn", "/norestart", "/l*v", "`"$msiLog`"")
+Assert-Registered "Compress with Dandi" $msiCli
+Invoke-Checked "msiexec.exe" @("/x", "`"$MsiInstaller`"", "/qn", "/norestart", "/l*v", "`"$msiUninstallLog`"")
+Assert-NotRegistered $baseline "after MSI uninstall"
+
+Write-Output "Explorer right-click menu install/uninstall checks passed."

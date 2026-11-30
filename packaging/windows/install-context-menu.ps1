@@ -5,16 +5,23 @@
 .DESCRIPTION
     Registers clean HKCU Explorer shell verbs without requiring Administrator UAC
     and without duplicating Windows 10 / Windows 11 registrations (NanaZip#328):
-      - Files & folders: "Compress with Dandi (Clean ZIP)" -> dandi.exe pack
+      - Files & folders: "Compress with Dandi" -> dandi.exe pack
       - Archive extensions (.zip, .7z, .rar, .z01, .001, .tar, .tgz, .gz, .zst, .bz2, .xz, .tzst, .tbz2, .txz):
-          "Extract with Dandi (Smart)" -> dandi.exe unpack --mode smart
-          "Open in Dandi"              -> dandi-desktop.exe
+          "Extract with Dandi" -> dandi.exe unpack --mode smart
+          "Open with Dandi"    -> dandi-desktop.exe
+    Labels are localized (en / ko / ja). Re-running the script overwrites labels and
+    commands in place, so it is also how the desktop app switches menu language.
 .PARAMETER DandiBin
     Optional explicit path to dandi.exe.
 .PARAMETER DesktopBin
-    Optional explicit path to dandi-desktop.exe (or Dandi.exe).
+    Optional explicit path to dandi-desktop.exe.
+.PARAMETER Language
+    Menu label language: en, ko, or ja. Defaults to the Windows UI language.
 .PARAMETER RegistryRoot
     Optional HKCU registry prefix (default: HKCU:\Software\Classes).
+.PARAMETER SkipIfDisabled
+    Do nothing when the desktop app's settings have the right-click menu turned off.
+    Used by the NSIS and MSI installers so a reinstall respects that choice.
 .PARAMETER DryRun
     Print planned registry writes without modifying the registry.
 #>
@@ -22,7 +29,10 @@
 param(
     [string]$DandiBin = "",
     [string]$DesktopBin = "",
+    [ValidateSet("", "en", "ko", "ja")]
+    [string]$Language = "",
     [string]$RegistryRoot = "HKCU:\Software\Classes",
+    [switch]$SkipIfDisabled,
     [switch]$DryRun
 )
 
@@ -33,6 +43,27 @@ $ArchiveExtensions = @(
     ".zip", ".7z", ".rar", ".z01", ".001", ".tar", ".tgz", ".gz",
     ".zst", ".bz2", ".xz", ".tzst", ".tbz2", ".txz"
 )
+
+# Non-ASCII labels are \u-escaped: Windows PowerShell 5.1 reads a BOM-less .ps1 in the
+# ANSI code page, so literal Korean/Japanese text would turn into mojibake. Keep this file
+# ASCII-only (CI checks it). The ko/ja strings mean the same as the en ones.
+$MenuLabels = @{
+    en = @{ Compress = "Compress with Dandi"; Extract = "Extract with Dandi"; Open = "Open with Dandi" }
+    ko = @{ Compress = [regex]::Unescape("\uB2E8\uB514\uB85C \uC555\uCD95"); Extract = [regex]::Unescape("\uB2E8\uB514\uB85C \uC555\uCD95 \uD480\uAE30"); Open = [regex]::Unescape("\uB2E8\uB514\uB85C \uC5F4\uAE30") }
+    ja = @{ Compress = [regex]::Unescape("Dandi\u3067\u5727\u7E2E"); Extract = [regex]::Unescape("Dandi\u3067\u5C55\u958B"); Open = [regex]::Unescape("Dandi\u3067\u958B\u304F") }
+}
+
+function Resolve-MenuLanguage {
+    param([string]$Requested)
+    if (-not [string]::IsNullOrWhiteSpace($Requested)) {
+        return $Requested
+    }
+    $uiLanguage = (Get-UICulture).TwoLetterISOLanguageName
+    if ($MenuLabels.ContainsKey($uiLanguage)) {
+        return $uiLanguage
+    }
+    return "en"
+}
 
 function Resolve-SubKeyRoot {
     param([string]$Root)
@@ -85,6 +116,7 @@ function Set-ShellVerb {
         [string]$Label,
         [string]$CommandLine,
         [string]$IconValue,
+        [string]$MultiSelectModel = "",
         [switch]$DryRunMode
     )
     if ($DryRunMode) {
@@ -103,6 +135,9 @@ function Set-ShellVerb {
         if (-not [string]::IsNullOrWhiteSpace($IconValue)) {
             $verbKey.SetValue("Icon", $IconValue, [Microsoft.Win32.RegistryValueKind]::String)
         }
+        if (-not [string]::IsNullOrWhiteSpace($MultiSelectModel)) {
+            $verbKey.SetValue("MultiSelectModel", $MultiSelectModel, [Microsoft.Win32.RegistryValueKind]::String)
+        }
         $cmdKey = $verbKey.CreateSubKey("command")
         if ($null -eq $cmdKey) {
             throw "Failed to create command subkey under: HKCU:\$VerbSubKey"
@@ -116,6 +151,24 @@ function Set-ShellVerb {
     }
     finally {
         $verbKey.Dispose()
+    }
+}
+
+if ($SkipIfDisabled) {
+    # "off" or "on <lang>", written by the desktop app (src-tauri/src/shell_integration.rs)
+    # under its Tauri app config dir, %APPDATA%\<bundle identifier>. The recorded language
+    # wins over the installer's so an update keeps the labels the app last chose.
+    $stateFile = Join-Path ([Environment]::GetFolderPath("ApplicationData")) "com.itp-adieum.dandi\context-menu.state"
+    $state = ""
+    if (Test-Path -LiteralPath $stateFile -PathType Leaf) {
+        $state = [string](Get-Content -LiteralPath $stateFile -Raw -ErrorAction SilentlyContinue)
+    }
+    if ($state -match '^\s*off') {
+        Write-Output "Right-click menu is turned off in Dandi settings; leaving it unregistered."
+        return
+    }
+    if ($state -match '^\s*on\s+(en|ko|ja)\b') {
+        $Language = $Matches[1]
     }
 }
 
@@ -142,10 +195,7 @@ $preferredDandiPaths = if (-not [string]::IsNullOrWhiteSpace($bundleRoot)) {
     @()
 }
 $preferredDesktopPaths = if (-not [string]::IsNullOrWhiteSpace($bundleRoot)) {
-    @(
-        (Join-Path $bundleRoot "dandi-desktop.exe"),
-        (Join-Path $bundleRoot "Dandi.exe")
-    )
+    @((Join-Path $bundleRoot "dandi-desktop.exe"))
 } else {
     @()
 }
@@ -165,14 +215,11 @@ $resolvedDandi = Resolve-BinaryPath `
 $resolvedDesktop = Resolve-BinaryPath `
     -ExplicitPath $DesktopBin `
     -PreferredPaths $preferredDesktopPaths `
-    -CommandNames @("dandi-desktop.exe", "Dandi.exe") `
+    -CommandNames @("dandi-desktop.exe") `
     -CandidatePaths @(
         (Join-Path $localAppData "Dandi\dandi-desktop.exe"),
-        (Join-Path $localAppData "Dandi\Dandi.exe"),
         (Join-Path $localAppData "Programs\Dandi\dandi-desktop.exe"),
-        (Join-Path $localAppData "Programs\Dandi\Dandi.exe"),
-        (Join-Path $programFiles "Dandi\dandi-desktop.exe"),
-        (Join-Path $programFiles "Dandi\Dandi.exe")
+        (Join-Path $programFiles "Dandi\dandi-desktop.exe")
     ) `
     -FallbackName "dandi-desktop.exe"
 
@@ -189,39 +236,47 @@ $desktopIcon = if (Test-Path -LiteralPath $resolvedDesktop -PathType Leaf) {
     $cliIcon
 }
 
+$menuLanguage = Resolve-MenuLanguage -Requested $Language
+$labels = $MenuLabels[$menuLanguage]
+
 $compressCommand = "`"$resolvedDandi`" pack -o `"%1.zip`" `"%1`""
 $extractCommand  = "`"$resolvedDandi`" unpack --mode smart `"%1`""
 $openCommand     = "`"$resolvedDesktop`" `"%1`""
 
-# 1. All files (*) and folders (Directory) -> Compress with Dandi (Clean ZIP)
+# 1. All files (*) and folders (Directory) -> Compress
 Set-ShellVerb `
     -VerbSubKey "$subRoot\*\shell\DandiCompress" `
-    -Label "Compress with Dandi (Clean ZIP)" `
+    -Label $labels.Compress `
     -CommandLine $compressCommand `
     -IconValue $cliIcon `
     -DryRunMode:$DryRun
 
 Set-ShellVerb `
     -VerbSubKey "$subRoot\Directory\shell\DandiCompress" `
-    -Label "Compress with Dandi (Clean ZIP)" `
+    -Label $labels.Compress `
     -CommandLine $compressCommand `
     -IconValue $cliIcon `
     -DryRunMode:$DryRun
 
-# 2. Archive extensions via SystemFileAssociations (non-destructive, zero ProgID hijacking)
+# 2. Archive extensions via SystemFileAssociations (non-destructive, zero ProgID hijacking).
+# Without MultiSelectModel, Explorer hides command-line verbs once more than 15 items are
+# selected; Player raises that to 100. Compress keeps the default because it makes one
+# archive per selected item.
 foreach ($ext in $ArchiveExtensions) {
     Set-ShellVerb `
         -VerbSubKey "$subRoot\SystemFileAssociations\$ext\shell\DandiExtract" `
-        -Label "Extract with Dandi (Smart)" `
+        -Label $labels.Extract `
         -CommandLine $extractCommand `
         -IconValue $cliIcon `
+        -MultiSelectModel "Player" `
         -DryRunMode:$DryRun
 
     Set-ShellVerb `
         -VerbSubKey "$subRoot\SystemFileAssociations\$ext\shell\DandiOpen" `
-        -Label "Open in Dandi" `
+        -Label $labels.Open `
         -CommandLine $openCommand `
         -IconValue $desktopIcon `
+        -MultiSelectModel "Player" `
         -DryRunMode:$DryRun
 }
 
@@ -229,5 +284,6 @@ if (-not $DryRun) {
     Write-Output "Installed Dandi Explorer context menu entries under HKCU:\$subRoot"
     Write-Output "  dandi CLI:     $resolvedDandi"
     Write-Output "  dandi desktop: $resolvedDesktop"
+    Write-Output "  language:      $menuLanguage"
     Write-Output "  extensions:    $($ArchiveExtensions -join ', ')"
 }

@@ -1,5 +1,6 @@
 mod commands;
 mod error;
+mod shell_integration;
 mod state;
 
 use std::path::Path;
@@ -103,6 +104,9 @@ pub fn run() {
             commands::take_pending_open_paths,
             commands::default_output_path,
             commands::reveal_in_file_manager,
+            commands::context_menu_status,
+            commands::context_menu_sync,
+            commands::context_menu_set_enabled,
         ])
         .build(tauri::generate_context!());
 

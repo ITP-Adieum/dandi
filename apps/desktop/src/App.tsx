@@ -5,6 +5,7 @@ import { Loader2, Upload } from "lucide-react";
 import {
   cancelOperation,
   classifyDroppedPaths,
+  contextMenuStatus,
   defaultOutputPath,
   fixArchiveEncoding,
   inspectArchive,
@@ -16,6 +17,8 @@ import {
   pickPackFolders,
   pickSaveArchivePath,
   revealInFileManager,
+  setContextMenuEnabled,
+  syncContextMenu,
   takePendingOpenPaths,
   toCommandError,
   unpackArchive,
@@ -36,7 +39,13 @@ import {
   type BannerNotice,
 } from "./lib/state";
 import { buildErrorNotice, buildUnpackNotice } from "./lib/warnings";
-import type { EncodingOption, ErrorKind, Locale, ThemePreference } from "./types";
+import type {
+  ContextMenuStatus,
+  EncodingOption,
+  ErrorKind,
+  Locale,
+  ThemePreference,
+} from "./types";
 
 const STORAGE_LOCALE = "dandi.locale";
 const STORAGE_THEME = "dandi.theme";
@@ -71,6 +80,9 @@ export default function App() {
   const [theme, setTheme] = useState<ThemePreference>(loadStoredTheme);
   const [encodings, setEncodings] = useState<EncodingOption[]>([]);
   const [dragActive, setDragActive] = useState(false);
+  const [contextMenu, setContextMenu] = useState<ContextMenuStatus | null>(null);
+  const [contextMenuBusy, setContextMenuBusy] = useState(false);
+  const [contextMenuError, setContextMenuError] = useState<string | null>(null);
 
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -101,6 +113,43 @@ export default function App() {
       // ignore
     }
   }, [locale]);
+
+  // First-run right-click menu registration, and relabelling when the language changes.
+  useEffect(() => {
+    let cancelled = false;
+    syncContextMenu(locale)
+      .catch((err) => {
+        console.warn("right-click menu sync failed", err);
+        return contextMenuStatus();
+      })
+      .then((status) => {
+        if (!cancelled) setContextMenu(status);
+      })
+      .catch(() => {
+        // status unavailable: the settings menu stays hidden
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [locale]);
+
+  const handleToggleContextMenu = useCallback(
+    async (enabled: boolean) => {
+      setContextMenuBusy(true);
+      setContextMenuError(null);
+      try {
+        setContextMenu(await setContextMenuEnabled(enabled, locale));
+      } catch (err) {
+        setContextMenuError(toCommandError(err).message);
+        contextMenuStatus()
+          .then(setContextMenu)
+          .catch(() => {});
+      } finally {
+        setContextMenuBusy(false);
+      }
+    },
+    [locale]
+  );
 
   // Load supported encodings from dandi-core once at startup.
   useEffect(() => {
@@ -573,6 +622,10 @@ export default function App() {
         onCreateZip={handleCreateZipDialog}
         onLocaleChange={setLocale}
         onCycleTheme={cycleTheme}
+        contextMenu={contextMenu}
+        contextMenuBusy={contextMenuBusy}
+        contextMenuError={contextMenuError}
+        onToggleContextMenu={handleToggleContextMenu}
       />
 
       {/* Structured notification / warning / error banner */}

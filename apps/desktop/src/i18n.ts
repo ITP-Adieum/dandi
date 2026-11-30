@@ -104,6 +104,13 @@ export interface Dictionary {
   themeSystem: string;
   themeLight: string;
   themeDark: string;
+  settings: string;
+  contextMenuTitle: string;
+  contextMenuHintWindows: string;
+  contextMenuHintMac: string;
+  contextMenuOn: string;
+  contextMenuOff: string;
+  contextMenuFailed: (detail: string) => string;
   phases: Record<ProgressPhase, string>;
   warningKinds: Record<UnpackWarning["kind"], string>;
   errors: Record<ErrorKind, string>;
@@ -222,6 +229,15 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
     themeSystem: "System",
     themeLight: "Light",
     themeDark: "Dark",
+    settings: "Settings",
+    contextMenuTitle: "Right-click menu",
+    contextMenuHintWindows:
+      "Adds “Compress with Dandi”, “Extract with Dandi” and “Open with Dandi” to File Explorer. On Windows 11 they are under “Show more options”.",
+    contextMenuHintMac:
+      "Adds “Compress with Dandi”, “Extract with Dandi” and “Open with Dandi” to Finder’s right-click menu under Quick Actions.",
+    contextMenuOn: "On",
+    contextMenuOff: "Off",
+    contextMenuFailed: (detail) => `Could not change the right-click menu: ${detail}`,
     phases: {
       scanning: "Scanning",
       packing: "Compressing",
@@ -364,6 +380,15 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
     themeSystem: "시스템",
     themeLight: "라이트",
     themeDark: "다크",
+    settings: "설정",
+    contextMenuTitle: "우클릭 메뉴",
+    contextMenuHintWindows:
+      "파일 탐색기에 「단디로 압축」·「단디로 압축 풀기」·「단디로 열기」를 추가합니다. Windows 11에서는 「더 많은 옵션 표시」 안에 있습니다.",
+    contextMenuHintMac:
+      "Finder 우클릭 메뉴의 「빠른 동작」에 「단디로 압축」·「단디로 압축 풀기」·「단디로 열기」를 추가합니다.",
+    contextMenuOn: "켜짐",
+    contextMenuOff: "꺼짐",
+    contextMenuFailed: (detail) => `우클릭 메뉴를 바꾸지 못했습니다: ${detail}`,
     phases: {
       scanning: "스캔 중",
       packing: "압축 중",
@@ -506,6 +531,15 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
     themeSystem: "システム",
     themeLight: "ライト",
     themeDark: "ダーク",
+    settings: "設定",
+    contextMenuTitle: "右クリックメニュー",
+    contextMenuHintWindows:
+      "エクスプローラーに「Dandiで圧縮」「Dandiで展開」「Dandiで開く」を追加します。Windows 11 では「その他のオプションを確認」の中に表示されます。",
+    contextMenuHintMac:
+      "Finder の右クリックメニュー「クイックアクション」に「Dandiで圧縮」「Dandiで展開」「Dandiで開く」を追加します。",
+    contextMenuOn: "オン",
+    contextMenuOff: "オフ",
+    contextMenuFailed: (detail) => `右クリックメニューを変更できませんでした: ${detail}`,
     phases: {
       scanning: "スキャン中",
       packing: "圧縮中",

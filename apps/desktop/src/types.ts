@@ -192,3 +192,8 @@ export interface UnpackRequestOptions {
 
 export type ThemePreference = "system" | "light" | "dark";
 export type Locale = "ko" | "en" | "ja";
+
+export interface ContextMenuStatus {
+  platform: "windows" | "macos" | "unsupported";
+  registered: boolean;
+}
