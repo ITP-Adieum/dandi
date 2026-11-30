@@ -466,7 +466,10 @@ impl ExtractionSink {
                 fs::create_dir_all(to_fs_path(parent)).map_err(|e| DandiError::io(parent, e))?;
             }
 
-            let staging = if self.overwrite && fs::symlink_metadata(&fs_link).is_ok() {
+            let staging = if fs::symlink_metadata(&fs_link).is_ok() {
+                if !self.overwrite {
+                    return Err(DandiError::AlreadyExists { path: abs_link });
+                }
                 Some(
                     tempfile::tempdir_in(fs_link.parent().unwrap_or_else(|| Path::new(".")))
                         .map_err(|e| DandiError::io(&abs_link, e))?,
@@ -595,30 +598,21 @@ fn ensure_no_symlink_ancestors(root: &Path, rel: &Path) -> Result<()> {
     let mut current = root.to_path_buf();
     for comp in rel.components() {
         current.push(comp);
-        let fs_cur = to_fs_path(&current);
-        reject_disk_link(&fs_cur)?;
+        reject_disk_link(&current)?;
     }
     Ok(())
 }
 
 fn reject_disk_link(path: &Path) -> Result<()> {
     match fs::symlink_metadata(to_fs_path(path)) {
-        Ok(meta) => {
-            #[cfg(windows)]
-            let is_link = {
-                use std::os::windows::fs::MetadataExt;
-                meta.file_attributes() & 0x400 != 0 // FILE_ATTRIBUTE_REPARSE_POINT
-            };
-            #[cfg(not(windows))]
-            let is_link = meta.file_type().is_symlink();
-            if is_link {
-                return Err(DandiError::UnsafeSymlink {
-                    path: path.display().to_string(),
-                    target: path.display().to_string(),
-                    reason: "existing filesystem link in extraction path".to_string(),
-                });
-            }
+        Ok(meta) if meta.file_type().is_symlink() => {
+            return Err(DandiError::UnsafeSymlink {
+                path: path.display().to_string(),
+                target: path.display().to_string(),
+                reason: "existing filesystem link in extraction path".to_string(),
+            });
         }
+        Ok(_) => {}
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
         Err(e) => return Err(DandiError::io(path, e)),
     }

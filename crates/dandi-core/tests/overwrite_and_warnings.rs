@@ -199,6 +199,28 @@ fn direct_mode_enforces_overwrite_false_for_symlinks_in_zip_and_tar() {
         );
         assert_eq!(fs::read(dest.join("bundle/link.txt")).unwrap(), b"KEEP_ME");
 
+        // A link collision must never recursively delete a user's existing directory.
+        let protected_dest = tmp.path().join(format!(
+            "protected_{}",
+            dest.file_name().unwrap().to_string_lossy()
+        ));
+        let occupied = protected_dest.join("bundle/link.txt");
+        fs::create_dir_all(&occupied).unwrap();
+        let contents = occupied.join("keep.txt");
+        fs::write(&contents, b"original").unwrap();
+        assert!(unpack(
+            archive,
+            &protected_dest,
+            &UnpackOptions {
+                mode: ExtractMode::Direct,
+                overwrite: true,
+                ..UnpackOptions::default()
+            },
+            &NoopProgressObserver,
+        )
+        .is_err());
+        assert_eq!(fs::read(contents).unwrap(), b"original");
+
         // With overwrite: true, symlink replaces pre-existing file cleanly
         let report = unpack(
             archive,
