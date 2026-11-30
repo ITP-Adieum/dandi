@@ -740,15 +740,14 @@ fn commit_staged_volumes(
     let mut backup_name = output.as_os_str().to_owned();
     backup_name.push(".dandi-backup");
     let backup = to_fs_path(Path::new(&backup_name));
-    let mut builder = fs::DirBuilder::new();
     #[cfg(unix)]
-    {
+    let created = {
         use std::os::unix::fs::DirBuilderExt;
-        builder.mode(0o700);
-    }
-    builder
-        .create(&backup)
-        .map_err(|e| DandiError::io(&backup, e))?;
+        fs::DirBuilder::new().mode(0o700).create(&backup)
+    };
+    #[cfg(not(unix))]
+    let created = fs::create_dir(&backup);
+    created.map_err(|e| DandiError::io(&backup, e))?;
 
     let mut saved = Vec::new();
     let mut installed = 0;
