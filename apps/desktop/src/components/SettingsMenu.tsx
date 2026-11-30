@@ -1,10 +1,11 @@
 import { Loader2, Settings } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { LOCALE_NAMES, SUPPORTED_LOCALES, parseLocalePreference, type Dictionary } from "../i18n";
-import type { ContextMenuStatus, LocalePreference } from "../types";
+import { menuActions, LOCALE_NAMES, SUPPORTED_LOCALES, parseLocalePreference, type Dictionary } from "../i18n";
+import type { ContextMenuStatus, Locale, LocalePreference } from "../types";
 
 interface SettingsMenuProps {
   t: Dictionary;
+  locale: Locale;
   localePref: LocalePreference;
   onLocalePrefChange: (pref: LocalePreference) => void;
   contextMenu: ContextMenuStatus | null;
@@ -15,6 +16,7 @@ interface SettingsMenuProps {
 
 export function SettingsMenu({
   t,
+  locale,
   localePref,
   onLocalePrefChange,
   contextMenu,
@@ -110,7 +112,7 @@ export function SettingsMenu({
                     className="mt-1 text-[11px] leading-relaxed"
                     style={{ color: "var(--text-secondary)" }}
                   >
-                    {hint}
+                    {hint(menuActions(locale))}
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5 pt-0.5">

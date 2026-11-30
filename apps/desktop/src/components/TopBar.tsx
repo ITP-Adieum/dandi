@@ -1,13 +1,14 @@
 import { ArrowLeft, FolderOpen, Monitor, Moon, PackagePlus, Sun } from "lucide-react";
 import type { Dictionary } from "../i18n";
 import { pathBasename } from "../lib/format";
-import type { ContextMenuStatus, LocalePreference, ThemePreference } from "../types";
+import type { ContextMenuStatus, Locale, LocalePreference, ThemePreference } from "../types";
 import { BrandMark } from "./BrandMark";
 import { SettingsMenu } from "./SettingsMenu";
 
 interface TopBarProps {
   t: Dictionary;
   archivePath: string | null;
+  locale: Locale;
   localePref: LocalePreference;
   theme: ThemePreference;
   busy: boolean;
@@ -25,6 +26,7 @@ interface TopBarProps {
 export function TopBar({
   t,
   archivePath,
+  locale,
   localePref,
   theme,
   busy,
@@ -134,6 +136,7 @@ export function TopBar({
 
         <SettingsMenu
           t={t}
+          locale={locale}
           localePref={localePref}
           onLocalePrefChange={onLocalePrefChange}
           contextMenu={contextMenu}

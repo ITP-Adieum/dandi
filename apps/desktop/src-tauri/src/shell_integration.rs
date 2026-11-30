@@ -21,6 +21,21 @@ pub enum MenuLocale {
     En,
     Ko,
     Ja,
+    #[serde(rename = "zh-Hans")]
+    ZhHans,
+    #[serde(rename = "zh-Hant")]
+    ZhHant,
+    Es,
+    Fr,
+    De,
+    #[serde(rename = "pt-BR")]
+    PtBr,
+    Ru,
+    It,
+    Vi,
+    Th,
+    Id,
+    Tr,
 }
 
 impl MenuLocale {
@@ -29,16 +44,24 @@ impl MenuLocale {
             MenuLocale::En => "en",
             MenuLocale::Ko => "ko",
             MenuLocale::Ja => "ja",
+            MenuLocale::ZhHans => "zh-Hans",
+            MenuLocale::ZhHant => "zh-Hant",
+            MenuLocale::Es => "es",
+            MenuLocale::Fr => "fr",
+            MenuLocale::De => "de",
+            MenuLocale::PtBr => "pt-BR",
+            MenuLocale::Ru => "ru",
+            MenuLocale::It => "it",
+            MenuLocale::Vi => "vi",
+            MenuLocale::Th => "th",
+            MenuLocale::Id => "id",
+            MenuLocale::Tr => "tr",
         }
     }
 
     fn parse(raw: &str) -> Option<Self> {
-        match raw {
-            "en" => Some(MenuLocale::En),
-            "ko" => Some(MenuLocale::Ko),
-            "ja" => Some(MenuLocale::Ja),
-            _ => None,
-        }
+        use serde::de::value::{Error, StrDeserializer};
+        Self::deserialize(StrDeserializer::<Error>::new(raw)).ok()
     }
 }
 
@@ -169,6 +192,11 @@ impl ShellIntegration {
     ) -> Result<ContextMenuStatus, CommandError> {
         self.ensure_supported()?;
         if enabled {
+            if self.translocated {
+                return Err(CommandError::invalid_input(
+                    "Move Dandi to Applications to enable Finder Quick Actions.",
+                ));
+            }
             self.run_install(locale)?;
             self.write_preference(Preference::On(Some(locale)))?;
         } else {
@@ -180,21 +208,16 @@ impl ShellIntegration {
 
     /// Runs at startup and whenever the display language changes.
     ///
-    /// - no choice recorded yet (first run): register unless already registered
+    /// - no choice recorded yet (first run): apply the display language to installer-created entries
     /// - `off`: never touch the menu
     /// - `on`: keep it registered, relabelled to `locale`
     pub fn sync(&self, locale: MenuLocale) -> Result<ContextMenuStatus, CommandError> {
-        if matches!(self.target, MenuTarget::Unsupported) {
+        if self.translocated || matches!(self.target, MenuTarget::Unsupported) {
             return Ok(self.status());
         }
         match self.read_preference() {
             None => {
-                if self.translocated {
-                    return Ok(self.status());
-                }
-                if !self.is_registered() {
-                    self.run_install(locale)?;
-                }
+                self.run_install(locale)?;
                 self.write_preference(Preference::On(Some(locale)))?;
             }
             Some(Preference::Off) => {}
@@ -421,7 +444,11 @@ mod tests {
         assert_eq!(Preference::parse(" off \r\n"), Some(Preference::Off));
         assert_eq!(Preference::parse("garbage"), None);
         assert_eq!(Preference::parse(""), None);
-        // hooks.nsh only looks at the first three bytes.
+        let catalog = include_str!("../../../../packaging/menu-labels.tsv");
+        for row in catalog.lines().skip(1) {
+            let code = row.split('\t').next().unwrap();
+            assert_eq!(MenuLocale::parse(code).unwrap().code(), code);
+        }
         assert!(Preference::Off.serialize().starts_with("off"));
         assert!(!Preference::On(Some(MenuLocale::En))
             .serialize()
@@ -544,13 +571,12 @@ mod tests {
         }
 
         #[test]
-        fn first_run_leaves_existing_registration_untouched() {
+        fn first_run_relabels_installer_registration() {
             let (_dir, shell) = sandbox();
             shell.run_install(MenuLocale::Ja).unwrap();
-            let before = workflow_names(&shell);
 
             assert!(shell.sync(MenuLocale::Ko).unwrap().registered);
-            assert_eq!(workflow_names(&shell), before);
+            assert!(workflow_names(&shell).contains(&"단디로 압축.workflow".to_string()));
             assert_eq!(state(&shell), "on ko");
         }
 

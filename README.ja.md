@@ -100,6 +100,8 @@ Tauri v2 デスクトップアプリ（`apps/desktop`）は `dandi-core` 上の�
 - **macOS**: `Dandi.app` の初回起動時に Finder クイックアクションを `~/Library/Services/` に追加します（Finder → 右クリック → クイックアクション）。メインウィンドウを開かずバックグラウンドで実行され、ローカル・iCloud Drive・外付けドライブのいずれでも動作します。ダウンロードフォルダから直接起動すると macOS は一時コピーから実行するため、アプリケーションフォルダへ移動してから登録します。
 - **オン / オフ**: 上部バーの歯車ボタン → **右クリックメニュー**。スイッチは実際の登録状態を表示します。オフにした設定は再起動・再インストール・アップデート後も保持されます。
 
+アプリとコンテキストメニューは15言語に対応しています。 [ko, en, ja, zh-Hans, zh-Hant, es, fr, de, pt-BR, ru, it, vi, th, id, tr](packaging/menu-labels.tsv)
+
 | 言語 | ファイル・フォルダ | アーカイブ |
 | --- | --- | --- |
 | English | Compress with Dandi | Extract with Dandi · Open with Dandi |
@@ -120,14 +122,14 @@ Windows の注意点:
 ```bash
 # macOS — Dandi.app、展開した dandi-v*-macos-arm64.tar.gz、または git チェックアウトから
 /Applications/Dandi.app/Contents/Resources/packaging/macos/install-quick-actions.sh
-# オプション: --lang en|ko|ja --dandi-bin /path/to/dandi --dry-run
+# オプション: --lang zh-Hant --dandi-bin /path/to/dandi --dry-run
 /Applications/Dandi.app/Contents/Resources/packaging/macos/uninstall-quick-actions.sh
 ```
 
 ```powershell
 # Windows — .msi の場合は $env:ProgramFiles\Dandi、CLI アーカイブ・チェックアウトでは .\packaging\windows を使用
 powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Dandi\packaging\windows\install-context-menu.ps1"
-# オプション: -Language en|ko|ja -DandiBin C:\path\to\dandi.exe -DesktopBin C:\path\to\dandi-desktop.exe -DryRun
+# オプション: -Language pt-BR -DandiBin C:\path\to\dandi.exe -DesktopBin C:\path\to\dandi-desktop.exe -DryRun
 powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Dandi\packaging\windows\uninstall-context-menu.ps1"
 ```
 
