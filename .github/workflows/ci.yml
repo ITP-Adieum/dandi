@@ -158,6 +158,20 @@ jobs:
           fi
           "$app_dir/Contents/Resources/packaging/macos/uninstall-quick-actions.sh" --services-dir "$services"
           test -z "$(ls -A "$services")"
+          # Real per-user Services folder (CI runner only): Quick Actions must be enabled in
+          # the pbs status preference to show in Finder, and uninstall must remove every trace.
+          "$app_dir/Contents/Resources/packaging/macos/install-quick-actions.sh" --lang ko
+          defaults read pbs NSServicesStatus | grep -Fq "(null) - 단디로 압축 풀기 - runWorkflowAsService"
+          test -d "$HOME/Library/Services/단디로 압축.workflow"
+          "$app_dir/Contents/Resources/packaging/macos/uninstall-quick-actions.sh"
+          if defaults read pbs NSServicesStatus 2>/dev/null | grep -Fq "단디로"; then
+            echo "error: uninstall left Dandi entries in the Services status preference" >&2
+            exit 1
+          fi
+          if ls "$HOME/Library/Services" 2>/dev/null | grep -q "단디로"; then
+            echo "error: uninstall left Dandi workflows behind" >&2
+            exit 1
+          fi
       - name: Verify Windows Bundle Contents
         if: matrix.os == 'windows-latest'
         shell: pwsh

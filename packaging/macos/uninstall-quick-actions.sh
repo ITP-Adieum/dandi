@@ -102,7 +102,35 @@ if [[ "$removed" -eq 0 ]]; then
   echo "No Dandi Quick Actions found in ${SERVICES_DIR}"
 fi
 
-if [[ "$DRY_RUN" -eq 0 && "$REFRESH" -eq 1 && "$removed" -gt 0 \
-  && "$SERVICES_DIR" == "$DEFAULT_SERVICES_DIR" && -x "/System/Library/CoreServices/pbs" ]]; then
-  /System/Library/CoreServices/pbs -update >/dev/null 2>&1 || true
+# Drop the enable flags install-quick-actions.sh wrote to the Services status preference.
+forget_quick_action_status() {
+  local plist="" name key changed=0
+  plist="$(mktemp -t dandi-pbs)" || return 0
+  if ! /usr/bin/defaults export pbs "$plist" 2>/dev/null; then
+    rm -f "$plist"
+    return 0
+  fi
+  for name in "${KNOWN_NAMES[@]}"; do
+    key=":NSServicesStatus:(null) - ${name} - runWorkflowAsService"
+    if /usr/libexec/PlistBuddy -c "Print '${key}'" "$plist" >/dev/null 2>&1; then
+      /usr/libexec/PlistBuddy -c "Delete '${key}'" "$plist" >/dev/null 2>&1 || true
+      changed=1
+    fi
+  done
+  if [[ "$changed" -eq 1 ]]; then
+    if [[ "$DRY_RUN" -eq 1 ]]; then
+      echo "[dry-run] Would remove Dandi entries from the Finder Services status preference"
+    else
+      /usr/bin/defaults import pbs "$plist" || true
+      echo "Removed Dandi entries from the Finder Services status preference"
+    fi
+  fi
+  rm -f "$plist"
+}
+
+if [[ "$SERVICES_DIR" == "$DEFAULT_SERVICES_DIR" ]]; then
+  forget_quick_action_status
+  if [[ "$DRY_RUN" -eq 0 && "$REFRESH" -eq 1 && "$removed" -gt 0 && -x "/System/Library/CoreServices/pbs" ]]; then
+    /System/Library/CoreServices/pbs -update >/dev/null 2>&1 || true
+  fi
 fi

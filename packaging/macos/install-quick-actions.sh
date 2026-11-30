@@ -678,10 +678,45 @@ if [[ "$INSTALL_OPEN" -eq 1 ]]; then
     "${OPEN_SCRIPT}"
 fi
 
-# Refreshing the Services cache only makes sense for the real per-user Services folder;
-# skipping it elsewhere keeps test runs from touching Finder's registrations.
-if [[ "$SERVICES_DIR" == "$DEFAULT_SERVICES_DIR" && -x "/System/Library/CoreServices/pbs" ]]; then
-  /System/Library/CoreServices/pbs -update >/dev/null 2>&1 || true
+# Workflows copied into ~/Library/Services are registered but start disabled on recent
+# macOS (Finder shows only "Customize…" under Quick Actions) until the Services status
+# preference enables them, which is what the Extensions settings pane writes.
+enable_quick_actions() {
+  local plist="" name key
+  plist="$(mktemp -t dandi-pbs)" || return 0
+  if ! /usr/bin/defaults export pbs "$plist" 2>/dev/null; then
+    printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' \
+      '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
+      '<plist version="1.0"><dict/></plist>' >"$plist"
+  fi
+  /usr/libexec/PlistBuddy -c "Add :NSServicesStatus dict" "$plist" >/dev/null 2>&1 || true
+  for name in "$@"; do
+    key=":NSServicesStatus:(null) - ${name} - runWorkflowAsService"
+    /usr/libexec/PlistBuddy -c "Delete '${key}'" "$plist" >/dev/null 2>&1 || true
+    /usr/libexec/PlistBuddy \
+      -c "Add '${key}' dict" \
+      -c "Add '${key}:enabled_context_menu' bool true" \
+      -c "Add '${key}:enabled_services_menu' bool true" \
+      -c "Add '${key}:presentation_modes' dict" \
+      -c "Add '${key}:presentation_modes:ContextMenu' bool true" \
+      -c "Add '${key}:presentation_modes:ServicesMenu' bool true" \
+      "$plist" >/dev/null || true
+  done
+  /usr/bin/defaults import pbs "$plist" || true
+  rm -f "$plist"
+}
+
+# Only the real per-user Services folder is wired into Finder; skipping the preference
+# and cache refresh elsewhere keeps test runs from touching Finder's registrations.
+if [[ "$SERVICES_DIR" == "$DEFAULT_SERVICES_DIR" ]]; then
+  enabled_names=("$COMPRESS_NAME" "$EXTRACT_NAME")
+  if [[ "$INSTALL_OPEN" -eq 1 ]]; then
+    enabled_names+=("$OPEN_NAME")
+  fi
+  enable_quick_actions "${enabled_names[@]}"
+  if [[ -x "/System/Library/CoreServices/pbs" ]]; then
+    /System/Library/CoreServices/pbs -update >/dev/null 2>&1 || true
+  fi
 fi
 
 echo "Installed Dandi Finder Quick Actions (${LANG_CODE}):"
