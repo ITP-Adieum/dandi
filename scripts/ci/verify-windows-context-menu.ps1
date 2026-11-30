@@ -141,6 +141,10 @@ function Write-MsiDiagnostics {
     }
 }
 
+# Tauri's installers remember the install folder in this key (NSIS keeps it after an
+# uninstall), and the MSI would reuse the NSIS folder. Drop it to test a first MSI install.
+Remove-Item -LiteralPath "HKCU:\Software\itp-adieum\Dandi" -Recurse -ErrorAction SilentlyContinue
+
 try {
     Write-Output "MSI: install registers the menu"
     Assert-NotRegistered $baseline "before MSI install"
