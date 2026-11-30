@@ -118,5 +118,5 @@ dandi/
   - **Registration lifecycle (v0.1.0)**: `packaging/{windows,macos}` scripts are the only code that writes or removes menu entries. The NSIS hooks (`apps/desktop/src-tauri/windows/hooks.nsh`), the MSI fragment (`windows/context-menu.wxs`) and the desktop app (`src-tauri/src/shell_integration.rs`) all run them; the app only reads registration state directly (HKCU keys / `DandiQuickAction` key in each workflow's `Info.plist`).
     - The user's choice lives in `<app config dir>/context-menu.state` (`off` or `on <en|ko|ja>`). Installers pass `-SkipIfDisabled`, so a reinstall or update keeps `off` and reuses the recorded label language.
     - First launch with no state file registers unless something is already registered; `on` keeps the menu registered and relabels it when the display language changes; `off` never touches it. macOS App Translocation (running from Downloads) postpones first-run registration.
-    - Debug builds register into a sandbox (`<app config dir>/dev-sandbox/Services`, `HKCU\Software\DandiDev\Classes`) that Finder / Explorer never read.
+    - Debug builds keep the menu and the state file in a sandbox (`<app config dir>/dev-sandbox/`, `HKCU\Software\DandiDev\Classes`) that Finder, Explorer and the installed app never read.
     - Win11 top-level menu (sparse package) is not shipped: it requires a signed package.

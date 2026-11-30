@@ -126,10 +126,32 @@ $msiLog = Join-Path $env:RUNNER_TEMP "dandi-msi-install.log"
 $msiUninstallLog = Join-Path $env:RUNNER_TEMP "dandi-msi-uninstall.log"
 $msiCli = Join-Path $env:ProgramFiles "Dandi\dandi.exe"
 
-Write-Output "MSI: install registers the menu"
-Invoke-Checked "msiexec.exe" @("/i", "`"$MsiInstaller`"", "/qn", "/norestart", "/l*v", "`"$msiLog`"")
-Assert-Registered "Compress with Dandi" $msiCli
-Invoke-Checked "msiexec.exe" @("/x", "`"$MsiInstaller`"", "/qn", "/norestart", "/l*v", "`"$msiUninstallLog`"")
-Assert-NotRegistered $baseline "after MSI uninstall"
+function Write-MsiDiagnostics {
+    Write-Output "--- diagnostics ---"
+    Get-Process -Name "dandi*" -ErrorAction SilentlyContinue | Format-Table Id, Name, Path -AutoSize | Out-String | Write-Output
+    foreach ($dir in @((Join-Path $env:ProgramFiles "Dandi"), $nsisDir)) {
+        Write-Output "files under ${dir}:"
+        Get-ChildItem -LiteralPath $dir -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { Write-Output "  $($_.FullName)" }
+    }
+    foreach ($log in @($msiLog, $msiUninstallLog)) {
+        if (Test-Path -LiteralPath $log) {
+            Write-Output "$log (Dandi / custom action lines):"
+            Get-Content -LiteralPath $log | Select-String -Pattern "Dandi|Return value 3|INSTALLDIR|WIX_UPGRADE_DETECTED" | Select-Object -First 60 | ForEach-Object { Write-Output "  $_" }
+        }
+    }
+}
+
+try {
+    Write-Output "MSI: install registers the menu"
+    Assert-NotRegistered $baseline "before MSI install"
+    Invoke-Checked "msiexec.exe" @("/i", "`"$MsiInstaller`"", "/qn", "/norestart", "/l*v", "`"$msiLog`"")
+    Assert-Registered "Compress with Dandi" $msiCli
+    Invoke-Checked "msiexec.exe" @("/x", "`"$MsiInstaller`"", "/qn", "/norestart", "/l*v", "`"$msiUninstallLog`"")
+    Assert-NotRegistered $baseline "after MSI uninstall"
+}
+catch {
+    Write-MsiDiagnostics
+    throw
+}
 
 Write-Output "Explorer right-click menu install/uninstall checks passed."
