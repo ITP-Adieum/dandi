@@ -163,10 +163,10 @@ jobs:
           "$app_dir/Contents/Resources/packaging/macos/install-quick-actions.sh" --lang ko
           # `defaults read` escapes non-ASCII keys; the XML export keeps them as UTF-8.
           pbs_xml() { defaults export pbs - 2>/dev/null | plutil -convert xml1 -o - - 2>/dev/null || true; }
-          pbs_xml | grep -Fq "(null) - 단디로 압축 풀기 - runWorkflowAsService"
+          grep -Fq "(null) - 단디로 압축 풀기 - runWorkflowAsService" <<<"$(pbs_xml)"
           test -d "$HOME/Library/Services/단디로 압축.workflow"
           "$app_dir/Contents/Resources/packaging/macos/uninstall-quick-actions.sh"
-          if pbs_xml | grep -Fq "단디로"; then
+          if grep -Fq "단디로" <<<"$(pbs_xml)"; then
             echo "error: uninstall left Dandi entries in the Services status preference" >&2
             exit 1
           fi
