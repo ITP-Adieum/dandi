@@ -40,6 +40,12 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Unit & Integration Tests
         run: cargo test --workspace
+      - name: Run macOS ExFAT Volume Regression Check
+        if: matrix.os == 'macos-latest'
+        shell: bash
+        run: |
+          cargo build -p dandi-cli
+          ./scripts/ci/verify-macos-exfat.sh ./target/debug/dandi
       - name: Run 100-Point Eval Harness
         run: cargo run --release -p dandi-eval
       - name: Upload Eval Scorecard
