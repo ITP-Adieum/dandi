@@ -139,20 +139,82 @@ pub(crate) fn create_sibling_temp_path(dest: &Path, ext: &str) -> PathBuf {
     parent.join(format!(".dandi-tmp-{pid}-{seq}-{nanos}.{ext}"))
 }
 
+fn is_hardlink_unsupported(err: &io::Error) -> bool {
+    if err.kind() == io::ErrorKind::Unsupported {
+        return true;
+    }
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    {
+        // Linux vfat/exfat reject link(2) with EPERM (1 on all Linux architectures).
+        const EPERM: i32 = 1;
+        if err.raw_os_error() == Some(EPERM) {
+            return true;
+        }
+    }
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    ))]
+    {
+        // Belt-and-suspenders for BSD/Darwin ENOTSUP (45), ENOSYS (78), and Darwin EOPNOTSUPP (102).
+        const ENOTSUP: i32 = 45;
+        const ENOSYS: i32 = 78;
+        if matches!(err.raw_os_error(), Some(ENOTSUP | ENOSYS)) {
+            return true;
+        }
+        #[cfg(any(target_os = "macos", target_os = "ios"))]
+        {
+            const EOPNOTSUPP: i32 = 102;
+            if err.raw_os_error() == Some(EOPNOTSUPP) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn persist_noclobber_with<F>(
+    staged: tempfile::TempPath,
+    dst: &Path,
+    fs_dst: &Path,
+    try_noclobber: F,
+) -> Result<()>
+where
+    F: FnOnce(tempfile::TempPath, &Path) -> std::result::Result<(), tempfile::PathPersistError>,
+{
+    match try_noclobber(staged, fs_dst) {
+        Ok(()) => Ok(()),
+        Err(e) if e.error.kind() == io::ErrorKind::AlreadyExists => {
+            Err(DandiError::AlreadyExists {
+                path: dst.to_owned(),
+            })
+        }
+        Err(e) if is_hardlink_unsupported(&e.error) => match fs::symlink_metadata(fs_dst) {
+            Ok(_) => Err(DandiError::AlreadyExists {
+                path: dst.to_owned(),
+            }),
+            Err(meta_err) if meta_err.kind() == io::ErrorKind::NotFound => e
+                .path
+                .persist(fs_dst)
+                .map_err(|persist_err| DandiError::io(dst, persist_err.error)),
+            Err(meta_err) => Err(DandiError::io(dst, meta_err)),
+        },
+        Err(e) => Err(DandiError::io(dst, e.error)),
+    }
+}
+
 pub(crate) fn commit_temp_file(tmp: &Path, dst: &Path, overwrite: bool) -> Result<()> {
     let fs_tmp = to_fs_path(tmp);
     let fs_dst = to_fs_path(dst);
     if !overwrite {
         let staged =
             tempfile::TempPath::try_from_path(&fs_tmp).map_err(|e| DandiError::io(tmp, e))?;
-        return staged.persist_noclobber(&fs_dst).map_err(|e| {
-            if e.error.kind() == std::io::ErrorKind::AlreadyExists {
-                DandiError::AlreadyExists {
-                    path: dst.to_owned(),
-                }
-            } else {
-                DandiError::io(dst, e.error)
-            }
+        return persist_noclobber_with(staged, dst, &fs_dst, |path, target| {
+            path.persist_noclobber(target)
         });
     }
     fs::rename(&fs_tmp, &fs_dst).map_err(|e| DandiError::io(dst, e))
@@ -2053,5 +2115,189 @@ mod tests {
             fs::read(out_dir.join("in_place_src").join(file_name)).unwrap(),
             payload
         );
+    }
+
+    fn simulated_hardlink_unsupported_error() -> io::Error {
+        #[cfg(any(target_os = "macos", target_os = "ios"))]
+        {
+            io::Error::from_raw_os_error(45)
+        }
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        {
+            io::Error::from_raw_os_error(1)
+        }
+        #[cfg(not(any(
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "linux",
+            target_os = "android"
+        )))]
+        {
+            io::Error::new(io::ErrorKind::Unsupported, "hard links unsupported")
+        }
+    }
+
+    #[test]
+    fn is_hardlink_unsupported_classifies_platform_errors() {
+        assert!(is_hardlink_unsupported(&io::Error::new(
+            io::ErrorKind::Unsupported,
+            "unsupported"
+        )));
+        assert!(!is_hardlink_unsupported(&io::Error::from(
+            io::ErrorKind::AlreadyExists
+        )));
+        assert!(!is_hardlink_unsupported(&io::Error::from(
+            io::ErrorKind::NotFound
+        )));
+        assert!(!is_hardlink_unsupported(&io::Error::from(
+            io::ErrorKind::PermissionDenied
+        )));
+
+        #[cfg(any(target_os = "macos", target_os = "ios"))]
+        {
+            assert!(is_hardlink_unsupported(&io::Error::from_raw_os_error(45)));
+            assert!(is_hardlink_unsupported(&io::Error::from_raw_os_error(78)));
+            assert!(is_hardlink_unsupported(&io::Error::from_raw_os_error(102)));
+            assert!(!is_hardlink_unsupported(&io::Error::from_raw_os_error(1)));
+            assert!(!is_hardlink_unsupported(&io::Error::from_raw_os_error(13)));
+        }
+
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        {
+            assert!(is_hardlink_unsupported(&io::Error::from_raw_os_error(1)));
+            assert!(!is_hardlink_unsupported(&io::Error::from_raw_os_error(13)));
+            #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+            {
+                assert!(is_hardlink_unsupported(&io::Error::from_raw_os_error(38)));
+                assert!(is_hardlink_unsupported(&io::Error::from_raw_os_error(95)));
+            }
+        }
+    }
+
+    #[test]
+    fn noclobber_fallback_commits_when_destination_is_absent() {
+        let tmp = TempDir::new().unwrap();
+        let src = tmp.path().join(".dandi-tmp-new.zip");
+        let dst = tmp.path().join("out.zip");
+        fs::write(&src, b"fresh archive payload").unwrap();
+
+        let staged = tempfile::TempPath::try_from_path(&src).unwrap();
+        persist_noclobber_with(staged, &dst, &dst, |path, _| {
+            Err(tempfile::PathPersistError {
+                error: simulated_hardlink_unsupported_error(),
+                path,
+            })
+        })
+        .unwrap();
+
+        assert_eq!(fs::read(&dst).unwrap(), b"fresh archive payload");
+        assert!(!src.exists());
+    }
+
+    #[test]
+    fn noclobber_fallback_refuses_overwrite_and_preserves_existing_file() {
+        let tmp = TempDir::new().unwrap();
+        let src = tmp.path().join(".dandi-tmp-new.zip");
+        let dst = tmp.path().join("existing.zip");
+        fs::write(&dst, b"original bytes must survive").unwrap();
+        fs::write(&src, b"replacement bytes").unwrap();
+
+        let staged = tempfile::TempPath::try_from_path(&src).unwrap();
+        let err = persist_noclobber_with(staged, &dst, &dst, |path, _| {
+            Err(tempfile::PathPersistError {
+                error: simulated_hardlink_unsupported_error(),
+                path,
+            })
+        });
+
+        assert!(
+            matches!(err, Err(DandiError::AlreadyExists { ref path }) if path == &dst),
+            "expected AlreadyExists for {}, got {err:?}",
+            dst.display()
+        );
+        assert_eq!(fs::read(&dst).unwrap(), b"original bytes must survive");
+        assert!(!src.exists(), "temp file must be cleaned up on conflict");
+    }
+
+    #[test]
+    fn noclobber_fallback_refuses_overwrite_of_directory_and_dangling_symlink() {
+        let tmp = TempDir::new().unwrap();
+
+        // Existing directory at dst
+        let dir_dst = tmp.path().join("existing_dir.zip");
+        fs::create_dir(&dir_dst).unwrap();
+        let src1 = tmp.path().join(".dandi-tmp-dir.zip");
+        fs::write(&src1, b"payload").unwrap();
+        let staged1 = tempfile::TempPath::try_from_path(&src1).unwrap();
+        let err1 = persist_noclobber_with(staged1, &dir_dst, &dir_dst, |path, _| {
+            Err(tempfile::PathPersistError {
+                error: io::Error::new(io::ErrorKind::Unsupported, "hard links unsupported"),
+                path,
+            })
+        });
+        assert!(matches!(err1, Err(DandiError::AlreadyExists { .. })));
+        assert!(dir_dst.is_dir());
+        assert!(!src1.exists());
+
+        // Existing dangling symlink at dst (symlink_metadata detects it even though exists() is false)
+        #[cfg(unix)]
+        {
+            let link_dst = tmp.path().join("dangling.zip");
+            std::os::unix::fs::symlink("missing-target.zip", &link_dst).unwrap();
+            let src2 = tmp.path().join(".dandi-tmp-link.zip");
+            fs::write(&src2, b"payload").unwrap();
+            let staged2 = tempfile::TempPath::try_from_path(&src2).unwrap();
+            let err2 = persist_noclobber_with(staged2, &link_dst, &link_dst, |path, _| {
+                Err(tempfile::PathPersistError {
+                    error: io::Error::new(io::ErrorKind::Unsupported, "hard links unsupported"),
+                    path,
+                })
+            });
+            assert!(matches!(err2, Err(DandiError::AlreadyExists { .. })));
+            assert!(fs::symlink_metadata(&link_dst)
+                .unwrap()
+                .file_type()
+                .is_symlink());
+            assert!(!src2.exists());
+        }
+    }
+
+    #[test]
+    fn noclobber_does_not_fallback_on_unrelated_errors() {
+        let tmp = TempDir::new().unwrap();
+        let src = tmp.path().join(".dandi-tmp-denied.zip");
+        let dst = tmp.path().join("denied.zip");
+        fs::write(&src, b"payload").unwrap();
+
+        let staged = tempfile::TempPath::try_from_path(&src).unwrap();
+        let err = persist_noclobber_with(staged, &dst, &dst, |path, _| {
+            Err(tempfile::PathPersistError {
+                error: io::Error::new(io::ErrorKind::PermissionDenied, "access denied"),
+                path,
+            })
+        });
+
+        assert!(matches!(err, Err(DandiError::Io { .. })));
+        assert!(!dst.exists());
+        assert!(!src.exists());
+    }
+
+    #[test]
+    fn commit_temp_file_noclobber_succeeds_and_blocks_duplicates() {
+        let tmp = TempDir::new().unwrap();
+        let dst = tmp.path().join("archive.zip");
+
+        let src1 = tmp.path().join(".dandi-tmp-1.zip");
+        fs::write(&src1, b"first").unwrap();
+        commit_temp_file(&src1, &dst, false).unwrap();
+        assert_eq!(fs::read(&dst).unwrap(), b"first");
+        assert!(!src1.exists());
+
+        let src2 = tmp.path().join(".dandi-tmp-2.zip");
+        fs::write(&src2, b"second").unwrap();
+        let err = commit_temp_file(&src2, &dst, false);
+        assert!(matches!(err, Err(DandiError::AlreadyExists { ref path }) if path == &dst));
+        assert_eq!(fs::read(&dst).unwrap(), b"first");
+        assert!(!src2.exists());
     }
 }
