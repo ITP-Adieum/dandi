@@ -199,4 +199,6 @@ export type LocalePreference = "system" | Locale;
 export interface ContextMenuStatus {
   platform: "windows" | "macos" | "unsupported";
   registered: boolean;
+  /** Windows 11 keeps the classic entries under "Show more options". */
+  windows11: boolean;
 }

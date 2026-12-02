@@ -130,6 +130,16 @@ export interface Dictionary {
   contextMenuOn: string;
   contextMenuOff: string;
   contextMenuFailed: (detail: string) => string;
+  contextMenuHelp: string;
+  menuGuideMacRestart: string;
+  menuGuideRestartFinder: string;
+  menuGuideLater: string;
+  menuGuideMacLater: string;
+  menuGuideMacSettings: string;
+  menuGuideOpenSettings: string;
+  menuGuideWin11: string;
+  menuGuideShowMoreOptions: string;
+  menuGuideFailed: (detail: string) => string;
   phases: Record<ProgressPhase, string>;
   warningKinds: Record<UnpackWarning["kind"], string>;
   errors: Record<ErrorKind, string>;
@@ -272,6 +282,16 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
     contextMenuOn: "On",
     contextMenuOff: "Off",
     contextMenuFailed: (detail) => `Could not change the right-click menu: ${detail}`,
+    contextMenuHelp: "Can’t see the right-click menu?",
+    menuGuideMacRestart: "Finder picks up new Quick Actions when it restarts. Restart Finder now? Its windows close and reopen.",
+    menuGuideRestartFinder: "Restart Finder",
+    menuGuideLater: "Later",
+    menuGuideMacLater: "The menu appears the next time Finder restarts, for example after you log out and back in.",
+    menuGuideMacSettings: "Still missing? Turn on the Dandi items in Finder’s Quick Actions list. If it does not open, go to System Settings › General › Login Items & Extensions, click ⓘ next to Finder under Extensions, and check the Dandi items.",
+    menuGuideOpenSettings: "Open Settings",
+    menuGuideWin11: "On Windows 11, right-click and choose “Show more options” (or press Shift+F10) to see Dandi.",
+    menuGuideShowMoreOptions: "Show more options",
+    menuGuideFailed: (detail) => `Could not finish: ${detail}`,
     phases: {
       scanning: "Scanning",
       packing: "Compressing",
@@ -426,6 +446,16 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
     contextMenuOn: "켜짐",
     contextMenuOff: "꺼짐",
     contextMenuFailed: (detail) => `우클릭 메뉴를 바꾸지 못했습니다: ${detail}`,
+    contextMenuHelp: "우클릭 메뉴가 안 보이나요?",
+    menuGuideMacRestart: "Finder 를 다시 켜야 새 빠른 동작이 보여요. 지금 Finder 를 다시 켤까요? 열린 Finder 창이 닫혔다가 다시 열려요.",
+    menuGuideRestartFinder: "Finder 다시 켜기",
+    menuGuideLater: "나중에",
+    menuGuideMacLater: "Finder 를 다시 켜면 보여요. 로그아웃 후 다시 로그인해도 돼요.",
+    menuGuideMacSettings: "그래도 안 보이면 Finder 빠른 동작 목록에서 단디 항목을 켜 주세요. 목록이 열리지 않으면 시스템 설정 › 일반 › 로그인 항목 및 확장 프로그램에서 확장 프로그램의 Finder 옆 ⓘ 를 누르고 단디 항목을 체크하세요.",
+    menuGuideOpenSettings: "설정 열기",
+    menuGuideWin11: "Windows 11 에서는 우클릭 → ‘더 많은 옵션 표시’(또는 Shift+F10) 안에 단디 메뉴가 있어요.",
+    menuGuideShowMoreOptions: "더 많은 옵션 표시",
+    menuGuideFailed: (detail) => `처리하지 못했습니다: ${detail}`,
     phases: {
       scanning: "스캔 중",
       packing: "압축 중",
@@ -580,6 +610,16 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
     contextMenuOn: "オン",
     contextMenuOff: "オフ",
     contextMenuFailed: (detail) => `右クリックメニューを変更できませんでした: ${detail}`,
+    contextMenuHelp: "右クリックメニューが表示されませんか？",
+    menuGuideMacRestart: "新しいクイックアクションは Finder を再起動すると表示されます。今すぐ Finder を再起動しますか？Finder のウインドウはいったん閉じて再び開きます。",
+    menuGuideRestartFinder: "Finder を再起動",
+    menuGuideLater: "後で",
+    menuGuideMacLater: "Finder を再起動すると表示されます。ログアウトして再ログインしても構いません。",
+    menuGuideMacSettings: "それでも表示されない場合は、Finder のクイックアクション一覧で Dandi の項目をオンにしてください。一覧が開かない場合は、システム設定 › 一般 › ログイン項目と機能拡張 で、機能拡張の Finder の横にある ⓘ をクリックし、Dandi の項目にチェックを入れてください。",
+    menuGuideOpenSettings: "設定を開く",
+    menuGuideWin11: "Windows 11 では、右クリック →「その他のオプションを確認」（または Shift+F10）の中に Dandi があります。",
+    menuGuideShowMoreOptions: "その他のオプションを確認",
+    menuGuideFailed: (detail) => `完了できませんでした: ${detail}`,
     phases: {
       scanning: "スキャン中",
       packing: "圧縮中",

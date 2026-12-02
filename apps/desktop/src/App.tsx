@@ -10,12 +10,14 @@ import {
   fixArchiveEncoding,
   inspectArchive,
   listEncodings,
+  openQuickActionsSettings,
   packArchive,
   pickArchiveFile,
   pickDestinationDirectory,
   pickPackFiles,
   pickPackFolders,
   pickSaveArchivePath,
+  restartFinder,
   revealInFileManager,
   setContextMenuEnabled,
   syncContextMenu,
@@ -24,6 +26,7 @@ import {
   unpackArchive,
 } from "./api";
 import { ArchiveExplorer } from "./components/ArchiveExplorer";
+import { ContextMenuGuide, hasContextMenuGuide } from "./components/ContextMenuGuide";
 import { DropZone } from "./components/DropZone";
 import { NoticeBanner } from "./components/NoticeBanner";
 import { PackModal } from "./components/PackModal";
@@ -49,6 +52,18 @@ import type {
 
 const STORAGE_LOCALE = "dandi.locale";
 const STORAGE_THEME = "dandi.theme";
+const STORAGE_MENU_GUIDE_SEEN = "dandi.contextMenuGuideSeen";
+
+/** The guide opens by itself once, the first time the menu is found registered. */
+function claimFirstMenuGuide(): boolean {
+  try {
+    if (window.localStorage.getItem(STORAGE_MENU_GUIDE_SEEN)) return false;
+    window.localStorage.setItem(STORAGE_MENU_GUIDE_SEEN, "1");
+  } catch {
+    // storage unavailable: show it this time
+  }
+  return true;
+}
 
 function loadStoredLocalePreference(): LocalePreference {
   try {
@@ -83,6 +98,7 @@ export default function App() {
   const [contextMenu, setContextMenu] = useState<ContextMenuStatus | null>(null);
   const [contextMenuBusy, setContextMenuBusy] = useState(false);
   const [contextMenuError, setContextMenuError] = useState<string | null>(null);
+  const [contextMenuGuideOpen, setContextMenuGuideOpen] = useState(false);
 
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -130,7 +146,11 @@ export default function App() {
         return contextMenuStatus();
       })
       .then((status) => {
-        if (!cancelled) setContextMenu(status);
+        if (cancelled) return;
+        setContextMenu(status);
+        if (status.registered && hasContextMenuGuide(status) && claimFirstMenuGuide()) {
+          setContextMenuGuideOpen(true);
+        }
       })
       .catch(() => {
         // status unavailable: the settings menu stays hidden
@@ -145,7 +165,12 @@ export default function App() {
       setContextMenuBusy(true);
       setContextMenuError(null);
       try {
-        setContextMenu(await setContextMenuEnabled(enabled, locale));
+        const status = await setContextMenuEnabled(enabled, locale);
+        setContextMenu(status);
+        if (enabled && status.registered && hasContextMenuGuide(status)) {
+          claimFirstMenuGuide();
+          setContextMenuGuideOpen(true);
+        }
       } catch (err) {
         setContextMenuError(toCommandError(err).message);
         contextMenuStatus()
@@ -634,6 +659,9 @@ export default function App() {
         contextMenuBusy={contextMenuBusy}
         contextMenuError={contextMenuError}
         onToggleContextMenu={handleToggleContextMenu}
+        onShowContextMenuGuide={
+          hasContextMenuGuide(contextMenu) ? () => setContextMenuGuideOpen(true) : undefined
+        }
       />
 
       {/* Structured notification / warning / error banner */}
@@ -712,6 +740,17 @@ export default function App() {
           busy={busy}
           onSubmit={(pwd) => void handlePasswordSubmit(pwd)}
           onClose={() => dispatch({ type: "close_password_prompt" })}
+        />
+      )}
+
+      {contextMenuGuideOpen && contextMenu && (
+        <ContextMenuGuide
+          t={t}
+          locale={locale}
+          platform={contextMenu.platform}
+          onRestartFinder={restartFinder}
+          onOpenSettings={openQuickActionsSettings}
+          onClose={() => setContextMenuGuideOpen(false)}
         />
       )}
 

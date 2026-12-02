@@ -10,6 +10,8 @@ import {
   parseLocalePreference,
   resolveLocale,
 } from "./i18n";
+import { hasContextMenuGuide, showMoreOptionsShortcut } from "./components/ContextMenuGuide";
+import type { ContextMenuStatus } from "./types";
 
 describe("i18n dictionaries", () => {
   it.each(SUPPORTED_LOCALES)("covers every English key in %s before fallback", locale => {
@@ -87,5 +89,29 @@ describe("i18n dictionaries", () => {
       expect(dict.splitHint7z).toContain(".001");
       expect(dict.packSuccessVolumes(3, "1 MB", 4)).toContain("4");
     }
+  });
+});
+
+describe("right-click menu guide", () => {
+  it("names Shift+F10 and the Finder settings path in every language", () => {
+    for (const dict of Object.values(DICTIONARIES)) {
+      expect(showMoreOptionsShortcut(dict)).toMatch(/^\S+\+F10$/);
+      expect(dict.menuGuideWin11).toContain(dict.menuGuideShowMoreOptions);
+      expect(dict.menuGuideMacSettings).toContain("ⓘ");
+      expect(dict.menuGuideFailed("boom")).toContain("boom");
+    }
+  });
+
+  it("opens only where the menu is hard to find", () => {
+    const status = (platform: ContextMenuStatus["platform"], windows11: boolean) => ({
+      platform,
+      registered: true,
+      windows11,
+    });
+    expect(hasContextMenuGuide(status("macos", false))).toBe(true);
+    expect(hasContextMenuGuide(status("windows", true))).toBe(true);
+    expect(hasContextMenuGuide(status("windows", false))).toBe(false);
+    expect(hasContextMenuGuide(status("unsupported", false))).toBe(false);
+    expect(hasContextMenuGuide(null)).toBe(false);
   });
 });
