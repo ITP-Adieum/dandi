@@ -196,18 +196,6 @@ impl ShellIntegration {
         }
     }
 
-    /// Finder reads new Quick Actions only when it starts, so the app offers a restart.
-    pub fn restart_finder(&self) -> Result<(), CommandError> {
-        if !matches!(self.target, MenuTarget::MacServices(_)) {
-            return Err(CommandError::invalid_input(
-                "Restarting Finder is only available on macOS.",
-            ));
-        }
-        let mut cmd = Command::new("/usr/bin/killall");
-        cmd.arg("Finder");
-        run_script(cmd)
-    }
-
     /// Toggle from the settings menu: applies the change and records the choice.
     pub fn set_enabled(
         &self,
@@ -536,7 +524,6 @@ mod tests {
             }
         );
         assert!(shell.set_enabled(true, MenuLocale::En).is_err());
-        assert!(shell.restart_finder().is_err());
         assert!(!shell.state_file.exists());
     }
 

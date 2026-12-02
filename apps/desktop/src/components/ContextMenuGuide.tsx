@@ -1,12 +1,13 @@
 import { useState } from "react";
-import { ArrowRight, Loader2, MousePointerClick, X } from "lucide-react";
+import { ArrowRight, MousePointerClick, X } from "lucide-react";
 import { toCommandError } from "../api";
 import { menuActions, type Dictionary } from "../i18n";
 import type { ContextMenuStatus, Locale } from "../types";
 import { BrandMark } from "./BrandMark";
 
-/** Finder needs a restart (or the Quick Actions list); Windows 11 hides classic entries
- *  under "Show more options". Windows 10 shows them directly, so it gets no guide. */
+/** macOS 26 lists new Quick Actions switched off until they are turned on in System
+ *  Settings; Windows 11 hides classic entries under "Show more options". Windows 10 shows
+ *  them directly, so it gets no guide. */
 export function hasContextMenuGuide(status: ContextMenuStatus | null): boolean {
   return status?.platform === "macos" || (status?.platform === "windows" && status.windows11);
 }
@@ -20,35 +21,18 @@ interface ContextMenuGuideProps {
   t: Dictionary;
   locale: Locale;
   platform: ContextMenuStatus["platform"];
-  onRestartFinder: () => Promise<void>;
   onOpenSettings: () => Promise<void>;
   onClose: () => void;
 }
-
-type FinderStep = "ask" | "restarting" | "restarted" | "later";
 
 export function ContextMenuGuide({
   t,
   locale,
   platform,
-  onRestartFinder,
   onOpenSettings,
   onClose,
 }: ContextMenuGuideProps) {
-  const [finder, setFinder] = useState<FinderStep>("ask");
   const [error, setError] = useState<string | null>(null);
-
-  const restart = async () => {
-    setFinder("restarting");
-    setError(null);
-    try {
-      await onRestartFinder();
-      setFinder("restarted");
-    } catch (err) {
-      setFinder("ask");
-      setError(toCommandError(err).message);
-    }
-  };
 
   const openSettings = async () => {
     setError(null);
@@ -91,54 +75,20 @@ export function ContextMenuGuide({
 
         {platform === "macos" ? (
           <>
-            <div className="mt-3 text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-              {finder === "restarted" ? (
-                <span style={{ color: "var(--success-text)" }}>
-                  {t.contextMenuHintMac(menuActions(locale))}
-                </span>
-              ) : finder === "later" ? (
-                t.menuGuideMacLater
-              ) : (
-                t.menuGuideMacRestart
-              )}
-            </div>
-            {(finder === "ask" || finder === "restarting") && (
-              <div className="mt-3 flex gap-2">
-                <button
-                  type="button"
-                  disabled={finder === "restarting"}
-                  onClick={() => void restart()}
-                  className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-white hover:brightness-105 disabled:opacity-60"
-                  style={{ backgroundColor: "var(--accent)" }}
-                >
-                  {finder === "restarting" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                  {t.menuGuideRestartFinder}
-                </button>
-                <button
-                  type="button"
-                  disabled={finder === "restarting"}
-                  onClick={() => setFinder("later")}
-                  className="rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-[var(--bg-hover)] disabled:opacity-45"
-                  style={{ borderColor: "var(--border-subtle)" }}
-                >
-                  {t.menuGuideLater}
-                </button>
-              </div>
-            )}
-
-            <div className="mt-4 border-t pt-3" style={{ borderColor: "var(--border-subtle)" }}>
-              <p className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-                {t.menuGuideMacSettings}
-              </p>
-              <button
-                type="button"
-                onClick={() => void openSettings()}
-                className="mt-3 rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-[var(--bg-hover)]"
-                style={{ borderColor: "var(--border-strong)", color: "var(--text-primary)" }}
-              >
-                {t.menuGuideOpenSettings}
-              </button>
-            </div>
+            <p className="mt-3 text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+              {t.menuGuideMacSettings}
+            </p>
+            <button
+              type="button"
+              onClick={() => void openSettings()}
+              className="mt-3 rounded-md px-3.5 py-1.5 text-xs font-medium text-white hover:brightness-105"
+              style={{ backgroundColor: "var(--accent)" }}
+            >
+              {t.menuGuideOpenSettings}
+            </button>
+            <p className="mt-3 text-[11px] leading-relaxed" style={{ color: "var(--text-muted)" }}>
+              {t.menuGuideMacFallback}
+            </p>
           </>
         ) : (
           <>

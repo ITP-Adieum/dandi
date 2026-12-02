@@ -153,7 +153,7 @@ Pre-built releases may be unsigned while code-signing certificates are being pro
 
 Dandi opens a short guide the first time it finds the menu registered. Reopen it any time from the gear button → **Right-click menu** → **Can't see the right-click menu?**
 
-- **macOS**: Finder only reads new Quick Actions when it starts. Let Dandi restart Finder, or relaunch it yourself (Option-right-click Finder in the Dock → **Relaunch**, or log out and back in). If Quick Actions still shows only **Customize…**, click **Open Settings** in the guide. It opens Finder's Quick Actions list in System Settings, where you check the Dandi items. If that list does not open, go to **System Settings → General → Login Items & Extensions**, click ⓘ next to **Finder** under Extensions, and check the Dandi items.
+- **macOS**: on macOS 26, Finder lists new Quick Actions switched off, so the menu shows only **Customize…** until you turn Dandi on once. Click **Open Settings** in the guide: it opens Finder's Quick Actions list in System Settings, where you turn on the three Dandi items. If that list does not open, go to **System Settings → General → Login Items & Extensions**, click ⓘ next to **Finder** under Extensions, and turn on the Dandi items.
 - **Windows 11**: right-click → **Show more options** (or Shift+F10). Dandi is in that classic menu. Windows 10 shows it directly.
 
 ---

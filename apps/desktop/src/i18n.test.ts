@@ -97,7 +97,7 @@ describe("right-click menu guide", () => {
     for (const dict of Object.values(DICTIONARIES)) {
       expect(showMoreOptionsShortcut(dict)).toMatch(/^\S+\+F10$/);
       expect(dict.menuGuideWin11).toContain(dict.menuGuideShowMoreOptions);
-      expect(dict.menuGuideMacSettings).toContain("ⓘ");
+      expect(dict.menuGuideMacFallback).toContain("ⓘ");
       expect(dict.menuGuideFailed("boom")).toContain("boom");
     }
   });
