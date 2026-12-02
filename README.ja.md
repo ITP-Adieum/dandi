@@ -122,7 +122,7 @@ Windows の注意点:
 ```bash
 # macOS — Dandi.app、展開した dandi-v*-macos-arm64.tar.gz、または git チェックアウトから
 /Applications/Dandi.app/Contents/Resources/packaging/macos/install-quick-actions.sh
-# オプション: --lang zh-Hant --dandi-bin /path/to/dandi --dry-run
+# オプション: --lang zh-Hant --dandi-bin /path/to/dandi --restart-finder --dry-run
 /Applications/Dandi.app/Contents/Resources/packaging/macos/uninstall-quick-actions.sh
 ```
 
