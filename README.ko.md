@@ -122,7 +122,7 @@ Windows 참고:
 ```bash
 # macOS — Dandi.app, 압축 해제한 dandi-v*-macos-arm64.tar.gz, 또는 git 체크아웃에서
 /Applications/Dandi.app/Contents/Resources/packaging/macos/install-quick-actions.sh
-# 선택 옵션: --lang zh-Hant --dandi-bin /path/to/dandi --dry-run
+# 선택 옵션: --lang zh-Hant --dandi-bin /path/to/dandi --restart-finder --dry-run
 /Applications/Dandi.app/Contents/Resources/packaging/macos/uninstall-quick-actions.sh
 ```
 

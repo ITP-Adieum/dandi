@@ -598,6 +598,121 @@ mod tests {
             assert_eq!(state(&shell), "on en");
         }
 
+        fn run_script(shell: &ShellIntegration, home: &Path, script: &str, args: &[&str]) {
+            let output = Command::new("/bin/bash")
+                .arg(shell.scripts_dir.join(script))
+                .args(args)
+                .env("HOME", home)
+                .stdin(std::process::Stdio::null())
+                .output()
+                .unwrap();
+            assert!(output.status.success(), "{output:?}");
+        }
+
+        fn plist_print(plist: &Path, key: &str) -> Option<String> {
+            let output = Command::new("/usr/libexec/PlistBuddy")
+                .args(["-c", &format!("Print '{key}'")])
+                .arg(plist)
+                .output()
+                .unwrap();
+            output
+                .status
+                .success()
+                .then(|| String::from_utf8_lossy(&output.stdout).trim().to_string())
+        }
+
+        /// Finder's Quick Actions list (macOS 26) reads FinderActive / FinderOrdering, so
+        /// the scripts write and remove those keys too. `--pbs-plist` and a throwaway HOME
+        /// keep the real `pbs` preferences and Finder out of the test.
+        #[test]
+        fn scripts_write_and_remove_finder_quick_action_keys() {
+            let (dir, shell) = sandbox();
+            let home = dir.path().join("home");
+            std::fs::create_dir_all(&home).unwrap();
+            let pbs = dir.path().join("pbs.plist");
+            std::fs::write(
+                &pbs,
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict>\
+                 <key>FinderActive</key><dict><key>APPEXTENSION-other</key><true/></dict>\
+                 <key>FinderOrdering</key><dict><key>APPEXTENSION-other</key><integer>4</integer></dict>\
+                 </dict></plist>\n",
+            )
+            .unwrap();
+            let services = services(&shell).to_str().unwrap().to_string();
+            let pbs_arg = pbs.to_str().unwrap().to_string();
+            let cli = shell
+                .cli_bin
+                .as_ref()
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .to_string();
+            let install = |lang: &str| {
+                run_script(
+                    &shell,
+                    &home,
+                    "install-quick-actions.sh",
+                    &[
+                        "--dandi-bin",
+                        &cli,
+                        "--services-dir",
+                        &services,
+                        "--pbs-plist",
+                        &pbs_arg,
+                        "--lang",
+                        lang,
+                    ],
+                )
+            };
+            let key = |table: &str, name: &str| {
+                format!(":{table}:SERVICE-(null) - {name} - runWorkflowAsService")
+            };
+
+            install("ko");
+            assert_eq!(
+                plist_print(&pbs, &key("FinderActive", "단디로 압축")).as_deref(),
+                Some("true")
+            );
+            assert_eq!(
+                plist_print(&pbs, &key("FinderOrdering", "단디로 압축")).as_deref(),
+                Some("5")
+            );
+            assert_eq!(
+                plist_print(&pbs, &key("FinderOrdering", "단디로 압축 풀기")).as_deref(),
+                Some("6")
+            );
+            assert!(plist_print(
+                &pbs,
+                ":NSServicesStatus:(null) - 단디로 압축 - runWorkflowAsService:enabled_context_menu"
+            )
+            .is_some());
+
+            // A language switch replaces the keys instead of leaving the old labels behind.
+            install("en");
+            assert!(plist_print(&pbs, &key("FinderActive", "단디로 압축")).is_none());
+            assert_eq!(
+                plist_print(&pbs, &key("FinderActive", "Extract with Dandi")).as_deref(),
+                Some("true")
+            );
+
+            // Workflows deleted by hand still get their keys removed.
+            let moved = dir.path().join("moved-by-hand");
+            std::fs::rename(&services, &moved).unwrap();
+            run_script(
+                &shell,
+                &home,
+                "uninstall-quick-actions.sh",
+                &["--services-dir", &services, "--pbs-plist", &pbs_arg],
+            );
+            let all = plist_print(&pbs, ":").unwrap();
+            assert!(!all.contains("Dandi"), "{all}");
+            assert_eq!(
+                plist_print(&pbs, ":FinderOrdering:APPEXTENSION-other").as_deref(),
+                Some("4")
+            );
+            assert!(std::fs::read_dir(home).unwrap().next().is_none());
+        }
+
         #[test]
         fn removed_entries_are_restored_while_preference_is_on() {
             let (_dir, shell) = sandbox();

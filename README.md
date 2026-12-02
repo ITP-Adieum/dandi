@@ -122,7 +122,7 @@ For the standalone CLI archives, or to re-register by hand:
 ```bash
 # macOS — from Dandi.app, an extracted dandi-v*-macos-arm64.tar.gz, or a git checkout
 /Applications/Dandi.app/Contents/Resources/packaging/macos/install-quick-actions.sh
-# Optional flags: --lang zh-Hant --dandi-bin /path/to/dandi --dry-run
+# Optional flags: --lang zh-Hant --dandi-bin /path/to/dandi --restart-finder --dry-run
 /Applications/Dandi.app/Contents/Resources/packaging/macos/uninstall-quick-actions.sh
 ```
 

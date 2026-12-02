@@ -8,6 +8,8 @@ set -euo pipefail
 shopt -u patsub_replacement 2>/dev/null || true
 
 DRY_RUN=0
+RESTART_FINDER=""
+PBS_PLIST=""
 DANDI_BIN_ARG=""
 MENU_LANG=""
 DEFAULT_SERVICES_DIR="${HOME}/Library/Services"
@@ -27,6 +29,10 @@ Options:
   --dandi-bin <path>     Explicit path to the `dandi` CLI binary
   --lang <locale>        Menu label language (default: first macOS preferred language)
   --services-dir <dir>   Target Services directory (default: ~/Library/Services)
+  --restart-finder       Restart Finder afterwards so it shows the new menu right away
+                         (asked interactively when run from a terminal)
+  --no-restart-finder    Never restart Finder
+  --pbs-plist <file>     Edit this plist instead of the `pbs` preferences (for tests)
   --dry-run              Print planned actions without writing files
   -h, --help             Show this help message
 EOF
@@ -56,6 +62,22 @@ while [[ $# -gt 0 ]]; do
         exit 1
       fi
       SERVICES_DIR="$2"
+      shift 2
+      ;;
+    --restart-finder)
+      RESTART_FINDER=1
+      shift
+      ;;
+    --no-restart-finder)
+      RESTART_FINDER=0
+      shift
+      ;;
+    --pbs-plist)
+      if [[ $# -lt 2 || -z "${2:-}" ]]; then
+        echo "error: --pbs-plist requires a file argument" >&2
+        exit 1
+      fi
+      PBS_PLIST="$2"
       shift 2
       ;;
     --dry-run)
@@ -641,7 +663,11 @@ done
 # Drop earlier Dandi Quick Actions first so a language switch never leaves duplicates.
 UNINSTALLER="${SCRIPT_DIR}/uninstall-quick-actions.sh"
 if [[ -f "$UNINSTALLER" ]]; then
-  /bin/bash "$UNINSTALLER" --services-dir "$SERVICES_DIR" --no-refresh >/dev/null
+  uninstall_args=(--services-dir "$SERVICES_DIR" --no-refresh)
+  if [[ -n "$PBS_PLIST" ]]; then
+    uninstall_args+=(--pbs-plist "$PBS_PLIST")
+  fi
+  /bin/bash "$UNINSTALLER" "${uninstall_args[@]}" >/dev/null
 fi
 
 mkdir -p "${COMPRESS_WORKFLOW}/Contents" "${EXTRACT_WORKFLOW}/Contents"
@@ -689,16 +715,26 @@ fi
 
 # Workflows copied into ~/Library/Services are registered but start disabled on recent
 # macOS (Finder shows only "Customize…" under Quick Actions) until the Services status
-# preference enables them, which is what the Extensions settings pane writes.
+# preference enables them, which is what the Extensions settings pane writes. The Services
+# menu reads NSServicesStatus; Finder's Quick Actions submenu (macOS 26) reads FinderActive
+# and FinderOrdering, keyed "SERVICE-(null) - <menu name> - runWorkflowAsService".
+# `defaults write` cannot parse the parentheses in these keys, hence export -> PlistBuddy -> import.
 enable_quick_actions() {
-  local plist="" name key
+  local plist="" name key next
   plist="$(mktemp -t dandi-pbs)" || return 0
-  if ! /usr/bin/defaults export pbs "$plist" 2>/dev/null; then
+  if [[ -n "$PBS_PLIST" && -f "$PBS_PLIST" ]]; then
+    cp "$PBS_PLIST" "$plist"
+  elif [[ -n "$PBS_PLIST" ]] || ! /usr/bin/defaults export pbs "$plist" 2>/dev/null; then
     printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' \
       '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
       '<plist version="1.0"><dict/></plist>' >"$plist"
   fi
-  /usr/libexec/PlistBuddy -c "Add :NSServicesStatus dict" "$plist" >/dev/null 2>&1 || true
+  for key in NSServicesStatus FinderActive FinderOrdering; do
+    /usr/libexec/PlistBuddy -c "Add :${key} dict" "$plist" >/dev/null 2>&1 || true
+  done
+  # Append after the Quick Actions already in Finder's order.
+  next="$(/usr/libexec/PlistBuddy -c "Print :FinderOrdering" "$plist" 2>/dev/null |
+    awk 'BEGIN { max = -1 } $NF ~ /^-?[0-9]+$/ && $NF + 0 > max { max = $NF + 0 } END { print max + 1 }')"
   for name in "$@"; do
     key=":NSServicesStatus:(null) - ${name} - runWorkflowAsService"
     /usr/libexec/PlistBuddy -c "Delete '${key}'" "$plist" >/dev/null 2>&1 || true
@@ -710,22 +746,54 @@ enable_quick_actions() {
       -c "Add '${key}:presentation_modes:ContextMenu' bool true" \
       -c "Add '${key}:presentation_modes:ServicesMenu' bool true" \
       "$plist" >/dev/null || true
+    key="SERVICE-(null) - ${name} - runWorkflowAsService"
+    /usr/libexec/PlistBuddy -c "Delete ':FinderActive:${key}'" "$plist" >/dev/null 2>&1 || true
+    /usr/libexec/PlistBuddy -c "Delete ':FinderOrdering:${key}'" "$plist" >/dev/null 2>&1 || true
+    /usr/libexec/PlistBuddy \
+      -c "Add ':FinderActive:${key}' bool true" \
+      -c "Add ':FinderOrdering:${key}' integer ${next}" \
+      "$plist" >/dev/null || true
+    next=$((next + 1))
   done
-  /usr/bin/defaults import pbs "$plist" || true
+  if [[ -n "$PBS_PLIST" ]]; then
+    cp "$plist" "$PBS_PLIST"
+  else
+    /usr/bin/defaults import pbs "$plist" || true
+  fi
   rm -f "$plist"
 }
 
+# A Finder that was already running keeps its old Quick Actions until it restarts.
+maybe_restart_finder() {
+  local answer=""
+  if [[ -z "$RESTART_FINDER" && -t 0 && -t 1 ]]; then
+    read -r -p "Restart Finder now so the menu shows up? [y/N] " answer || true
+    case "$answer" in
+      [yY]*) RESTART_FINDER=1 ;;
+    esac
+  fi
+  if [[ "$RESTART_FINDER" == "1" ]]; then
+    /usr/bin/killall Finder >/dev/null 2>&1 || true
+  else
+    echo "Restart Finder to see the menu: Option-right-click Finder in the Dock -> Relaunch, or run 'killall Finder'."
+  fi
+}
+
+OFFER_FINDER_RESTART=0
+enabled_names=("$COMPRESS_NAME" "$EXTRACT_NAME")
+if [[ "$INSTALL_OPEN" -eq 1 ]]; then
+  enabled_names+=("$OPEN_NAME")
+fi
 # Only the real per-user Services folder is wired into Finder; skipping the preference
 # and cache refresh elsewhere keeps test runs from touching Finder's registrations.
-if [[ "$SERVICES_DIR" == "$DEFAULT_SERVICES_DIR" ]]; then
-  enabled_names=("$COMPRESS_NAME" "$EXTRACT_NAME")
-  if [[ "$INSTALL_OPEN" -eq 1 ]]; then
-    enabled_names+=("$OPEN_NAME")
-  fi
+if [[ -n "$PBS_PLIST" ]]; then
+  enable_quick_actions "${enabled_names[@]}"
+elif [[ "$SERVICES_DIR" == "$DEFAULT_SERVICES_DIR" ]]; then
   enable_quick_actions "${enabled_names[@]}"
   if [[ -x "/System/Library/CoreServices/pbs" ]]; then
     /System/Library/CoreServices/pbs -update >/dev/null 2>&1 || true
   fi
+  OFFER_FINDER_RESTART=1
 fi
 
 echo "Installed Dandi Finder Quick Actions (${LANG_CODE}):"
@@ -736,3 +804,6 @@ if [[ "$INSTALL_OPEN" -eq 1 ]]; then
 fi
 echo "CLI binary: ${DANDI_BIN}"
 echo "Tip: Right-click files in Finder -> Quick Actions."
+if [[ "$OFFER_FINDER_RESTART" -eq 1 ]]; then
+  maybe_restart_finder
+fi
