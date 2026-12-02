@@ -32,7 +32,7 @@ Grab the latest pre-built desktop installers and CLI archives from **[GitHub Rel
 | **Linux (x64)** | — | `dandi-v*-linux-x64.tar.gz` |
 | **From source (Cargo)** | See [`CONTRIBUTING.md`](CONTRIBUTING.md) | `cargo install --git https://github.com/ITP-Adieum/dandi dandi-cli` |
 
-> Pre-built v0.1.0 releases are currently unsigned — see [First-Launch Instructions (Unsigned Builds)](#first-launch-instructions-unsigned-builds) below.
+> Pre-built v0.1.1 releases are currently unsigned — see [First-Launch Instructions (Unsigned Builds)](#first-launch-instructions-unsigned-builds) below.
 
 ---
 

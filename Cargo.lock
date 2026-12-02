@@ -425,7 +425,7 @@ dependencies = [
 
 [[package]]
 name = "dandi-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "clap",
  "dandi-core",
@@ -436,7 +436,7 @@ dependencies = [
 
 [[package]]
 name = "dandi-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bzip2",
  "chardetng",
@@ -465,7 +465,7 @@ dependencies = [
 
 [[package]]
 name = "dandi-eval"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bzip2",
  "clap",

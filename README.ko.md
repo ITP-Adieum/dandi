@@ -32,7 +32,7 @@ macOS, Windows, Linux 사이에서 압축 파일을 주고받을 때 여전히 �
 | **Linux (x64)** | — | `dandi-v*-linux-x64.tar.gz` |
 | **소스에서 빌드 (Cargo)** | [`CONTRIBUTING.md`](CONTRIBUTING.md) 참고 | `cargo install --git https://github.com/ITP-Adieum/dandi dandi-cli` |
 
-> 현재 v0.1.0 릴리스는 미서명 빌드입니다. 최초 실행 방법은 아래 [미서명 빌드 최초 실행 안내](#미서명-빌드-최초-실행-안내)를 참고하세요.
+> 현재 v0.1.1 릴리스는 미서명 빌드입니다. 최초 실행 방법은 아래 [미서명 빌드 최초 실행 안내](#미서명-빌드-최초-실행-안내)를 참고하세요.
 
 ---
 

@@ -32,7 +32,7 @@ macOS・Windows・Linux 間でアーカイブを共有すると、いまでも�
 | **Linux (x64)** | — | `dandi-v*-linux-x64.tar.gz` |
 | **ソースからビルド (Cargo)** | [`CONTRIBUTING.md`](CONTRIBUTING.md) を参照 | `cargo install --git https://github.com/ITP-Adieum/dandi dandi-cli` |
 
-> 現在の v0.1.0 ビルドは未署名です。初回起動方法は [未署名ビルドの初回起動手順](#未署名ビルドの初回起動手順) をご確認ください。
+> 現在の v0.1.1 ビルドは未署名です。初回起動方法は [未署名ビルドの初回起動手順](#未署名ビルドの初回起動手順) をご確認ください。
 
 ---
 
