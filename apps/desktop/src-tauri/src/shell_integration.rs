@@ -15,6 +15,14 @@ use crate::error::CommandError;
 
 pub const STATE_FILE_NAME: &str = "context-menu.state";
 
+/// What Finder's own "Quick Actions › Customize…" opens: the Finder list in the Extensions
+/// settings (macOS 13+; on 15+ that pane lives under General › Login Items & Extensions).
+pub const FINDER_QUICK_ACTIONS_SETTINGS_URL: &str =
+    "x-apple.systempreferences:com.apple.ExtensionsPreferences?extensionPointIdentifier=com.apple.finder-quick-actions";
+/// General › Login Items & Extensions, for when the Finder list cannot be opened directly.
+pub const LOGIN_ITEMS_SETTINGS_URL: &str =
+    "x-apple.systempreferences:com.apple.LoginItems-Settings.extension";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum MenuLocale {
@@ -71,6 +79,8 @@ pub struct ContextMenuStatus {
     /// `"windows"`, `"macos"`, or `"unsupported"`; the settings text differs per OS.
     pub platform: &'static str,
     pub registered: bool,
+    /// Windows 11 keeps classic menu entries under "Show more options".
+    pub windows11: bool,
 }
 
 /// The user's last explicit choice. `On(None)` comes from files written without a locale.
@@ -181,7 +191,21 @@ impl ShellIntegration {
         ContextMenuStatus {
             platform,
             registered: self.is_registered(),
+            windows11: matches!(self.target, MenuTarget::WindowsRegistry(_))
+                && windows_build().is_some_and(|build| is_windows11_build(&build)),
         }
+    }
+
+    /// Finder reads new Quick Actions only when it starts, so the app offers a restart.
+    pub fn restart_finder(&self) -> Result<(), CommandError> {
+        if !matches!(self.target, MenuTarget::MacServices(_)) {
+            return Err(CommandError::invalid_input(
+                "Restarting Finder is only available on macOS.",
+            ));
+        }
+        let mut cmd = Command::new("/usr/bin/killall");
+        cmd.arg("Finder");
+        run_script(cmd)
     }
 
     /// Toggle from the settings menu: applies the change and records the choice.
@@ -404,6 +428,27 @@ fn quick_action_id(plist: &str) -> Option<&str> {
     value.split("</string>").next()
 }
 
+/// Windows 11 reports itself as 10.0 and is told apart by build number.
+fn is_windows11_build(build: &str) -> bool {
+    build.trim().parse::<u32>().is_ok_and(|n| n >= 22000)
+}
+
+#[cfg(windows)]
+fn windows_build() -> Option<String> {
+    use winreg::enums::HKEY_LOCAL_MACHINE;
+    use winreg::RegKey;
+
+    RegKey::predef(HKEY_LOCAL_MACHINE)
+        .open_subkey(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion")
+        .and_then(|key| key.get_value("CurrentBuildNumber"))
+        .ok()
+}
+
+#[cfg(not(windows))]
+fn windows_build() -> Option<String> {
+    None
+}
+
 #[cfg(windows)]
 fn windows_registry_registered(root: &str) -> bool {
     use winreg::enums::HKEY_CURRENT_USER;
@@ -456,6 +501,15 @@ mod tests {
     }
 
     #[test]
+    fn windows11_is_build_22000_or_later() {
+        assert!(!is_windows11_build("19045"));
+        assert!(is_windows11_build("22000"));
+        assert!(is_windows11_build("26100\n"));
+        assert!(!is_windows11_build(""));
+        assert!(!is_windows11_build("abc"));
+    }
+
+    #[test]
     fn quick_action_id_reads_marker_value() {
         let plist = "<dict>\n  <key>DandiQuickAction</key>\n  <string>extract</string>\n";
         assert_eq!(quick_action_id(plist), Some("extract"));
@@ -477,10 +531,12 @@ mod tests {
             shell.sync(MenuLocale::En).unwrap(),
             ContextMenuStatus {
                 platform: "unsupported",
-                registered: false
+                registered: false,
+                windows11: false
             }
         );
         assert!(shell.set_enabled(true, MenuLocale::En).is_err());
+        assert!(shell.restart_finder().is_err());
         assert!(!shell.state_file.exists());
     }
 

@@ -149,6 +149,13 @@ Pre-built releases may be unsigned while code-signing certificates are being pro
      ```
 - **Windows**: If Microsoft Defender SmartScreen displays *"Windows protected your PC"*, click **More info** → **Run anyway**. Always verify downloads against `SHA256SUMS.txt` on the release page.
 
+### When the right-click menu doesn't show
+
+Dandi opens a short guide the first time it finds the menu registered. Reopen it any time from the gear button → **Right-click menu** → **Can't see the right-click menu?**
+
+- **macOS**: Finder only reads new Quick Actions when it starts. Let Dandi restart Finder, or relaunch it yourself (Option-right-click Finder in the Dock → **Relaunch**, or log out and back in). If Quick Actions still shows only **Customize…**, click **Open Settings** in the guide. It opens Finder's Quick Actions list in System Settings, where you check the Dandi items. If that list does not open, go to **System Settings → General → Login Items & Extensions**, click ⓘ next to **Finder** under Extensions, and check the Dandi items.
+- **Windows 11**: right-click → **Show more options** (or Shift+F10). Dandi is in that classic menu. Windows 10 shows it directly.
+
 ---
 
 ## Architecture

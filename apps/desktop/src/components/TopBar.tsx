@@ -21,6 +21,7 @@ interface TopBarProps {
   contextMenuBusy: boolean;
   contextMenuError: string | null;
   onToggleContextMenu: (enabled: boolean) => void;
+  onShowContextMenuGuide?: () => void;
 }
 
 export function TopBar({
@@ -39,6 +40,7 @@ export function TopBar({
   contextMenuBusy,
   contextMenuError,
   onToggleContextMenu,
+  onShowContextMenuGuide,
 }: TopBarProps) {
   const themeLabel =
     theme === "system" ? t.themeSystem : theme === "light" ? t.themeLight : t.themeDark;
@@ -143,6 +145,7 @@ export function TopBar({
           contextMenuBusy={contextMenuBusy}
           contextMenuError={contextMenuError}
           onToggleContextMenu={onToggleContextMenu}
+          onShowContextMenuGuide={onShowContextMenuGuide}
         />
       </div>
     </header>

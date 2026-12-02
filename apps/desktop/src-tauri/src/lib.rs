@@ -107,6 +107,8 @@ pub fn run() {
             commands::context_menu_status,
             commands::context_menu_sync,
             commands::context_menu_set_enabled,
+            commands::context_menu_restart_finder,
+            commands::context_menu_open_settings,
         ])
         .build(tauri::generate_context!());
 

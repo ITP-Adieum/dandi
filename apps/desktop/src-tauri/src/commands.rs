@@ -15,7 +15,10 @@ use tauri::{AppHandle, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
 use crate::error::CommandError;
-use crate::shell_integration::{ContextMenuStatus, MenuLocale, ShellIntegration};
+use crate::shell_integration::{
+    ContextMenuStatus, MenuLocale, ShellIntegration, FINDER_QUICK_ACTIONS_SETTINGS_URL,
+    LOGIN_ITEMS_SETTINGS_URL,
+};
 use crate::state::AppState;
 
 static OP_SEQ: AtomicU64 = AtomicU64::new(1);
@@ -545,6 +548,30 @@ pub async fn context_menu_set_enabled(
         shell.set_enabled(enabled, locale)
     })
     .await
+}
+
+#[tauri::command]
+pub async fn context_menu_restart_finder(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<(), CommandError> {
+    with_shell_integration(&app, &state, |shell| shell.restart_finder()).await
+}
+
+/// Opens Finder's Quick Actions list in System Settings, or General › Login Items &
+/// Extensions when that link is refused; the guide also spells out the path.
+#[tauri::command]
+pub fn context_menu_open_settings(app: AppHandle) -> Result<(), CommandError> {
+    if !cfg!(target_os = "macos") {
+        return Err(CommandError::invalid_input(
+            "Finder Quick Actions settings exist only on macOS.",
+        ));
+    }
+    let opener = app.opener();
+    opener
+        .open_url(FINDER_QUICK_ACTIONS_SETTINGS_URL, None::<&str>)
+        .or_else(|_| opener.open_url(LOGIN_ITEMS_SETTINGS_URL, None::<&str>))
+        .map_err(|e| CommandError::internal(format!("cannot open System Settings: {e}")))
 }
 
 #[cfg(test)]

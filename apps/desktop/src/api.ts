@@ -170,6 +170,15 @@ export async function setContextMenuEnabled(
   return invoke<ContextMenuStatus>("context_menu_set_enabled", { enabled, locale });
 }
 
+export async function restartFinder(): Promise<void> {
+  return invoke<void>("context_menu_restart_finder");
+}
+
+/** Finder's Quick Actions list in System Settings. */
+export async function openQuickActionsSettings(): Promise<void> {
+  return invoke<void>("context_menu_open_settings");
+}
+
 export async function pickArchiveFile(title: string): Promise<string | null> {
   const selected = await open({
     multiple: false,

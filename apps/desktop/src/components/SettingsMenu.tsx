@@ -12,6 +12,8 @@ interface SettingsMenuProps {
   contextMenuBusy: boolean;
   contextMenuError: string | null;
   onToggleContextMenu: (enabled: boolean) => void;
+  /** Set where the menu needs help to be found (macOS, Windows 11). */
+  onShowContextMenuGuide?: () => void;
 }
 
 export function SettingsMenu({
@@ -23,6 +25,7 @@ export function SettingsMenu({
   contextMenuBusy,
   contextMenuError,
   onToggleContextMenu,
+  onShowContextMenuGuide,
 }: SettingsMenuProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -144,6 +147,19 @@ export function SettingsMenu({
               <div className="mt-2 text-[11px] font-medium" style={{ color: "var(--text-muted)" }}>
                 {registered ? t.contextMenuOn : t.contextMenuOff}
               </div>
+              {registered && onShowContextMenuGuide && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    onShowContextMenuGuide();
+                  }}
+                  className="mt-2 text-[11px] font-medium underline-offset-2 hover:underline"
+                  style={{ color: "var(--accent)" }}
+                >
+                  {t.contextMenuHelp}
+                </button>
+              )}
               {contextMenuError && (
                 <p className="mt-2 text-[11px] leading-relaxed" style={{ color: "var(--danger-text)" }}>
                   {t.contextMenuFailed(contextMenuError)}
