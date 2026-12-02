@@ -1,7 +1,7 @@
 {
   "name": "dandi-desktop",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Dandi — Fast, cross-OS macOS & Windows archiver that never breaks filenames",
   "license": "GPL-3.0-only",
   "type": "module",
