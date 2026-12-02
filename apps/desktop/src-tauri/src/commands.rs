@@ -550,14 +550,6 @@ pub async fn context_menu_set_enabled(
     .await
 }
 
-#[tauri::command]
-pub async fn context_menu_restart_finder(
-    app: AppHandle,
-    state: State<'_, AppState>,
-) -> Result<(), CommandError> {
-    with_shell_integration(&app, &state, |shell| shell.restart_finder()).await
-}
-
 /// Opens Finder's Quick Actions list in System Settings, or General › Login Items &
 /// Extensions when that link is refused; the guide also spells out the path.
 #[tauri::command]

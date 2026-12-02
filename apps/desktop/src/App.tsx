@@ -17,7 +17,6 @@ import {
   pickPackFiles,
   pickPackFolders,
   pickSaveArchivePath,
-  restartFinder,
   revealInFileManager,
   setContextMenuEnabled,
   syncContextMenu,
@@ -748,7 +747,6 @@ export default function App() {
           t={t}
           locale={locale}
           platform={contextMenu.platform}
-          onRestartFinder={restartFinder}
           onOpenSettings={openQuickActionsSettings}
           onClose={() => setContextMenuGuideOpen(false)}
         />
